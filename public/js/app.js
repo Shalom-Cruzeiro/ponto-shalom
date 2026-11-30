@@ -1446,15 +1446,14 @@ function e5GerarSugestao(silencioso=false) {
     // Escolhe o par que não deixa nenhum dia sem ninguém
     let escolhido = null;
     for(const par of ordenados) {
-      // Verifica se ao aplicar esse par algum dia fica sem ninguém
+      // Verifica se ao aplicar esse par algum dia fica com menos de 2 pessoas
       let valido = true;
       for(let d=0;d<7;d++){
-        // quantas pessoas trabalham no dia d após atribuir esse par ao func atual
         const jaPossuemFolga = E5.funcs.slice(0, idx).filter(ff => folgas[ff.id] && folgas[ff.id].includes(d)).length;
         const totalFolgando = jaPossuemFolga + (par.includes(d) ? 1 : 0);
-        // futuros funcs: no pior caso todos podem folgar nesse dia? não — pelo menos 1 vai trabalhar
-        // regra simples: nunca mais que (n-1) pessoas de folga no mesmo dia
-        if(totalFolgando >= n){ valido=false; break; }
+        // nunca deixar mais que n-2 de folga (mínimo 2 trabalhando)
+        const minTrab = Math.min(2, n - 1);
+        if(totalFolgando > n - minTrab){ valido=false; break; }
       }
       if(valido){ escolhido=par; break; }
     }
