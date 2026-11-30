@@ -150,6 +150,7 @@ function doLogout() { clearSess(); showLogin(); }
 const TABS = [
   { k: 'ponto', lbl: 'Ponto', ic: 'ti-fingerprint' },
   { k: 'escala', lbl: 'Escala', ic: 'ti-calendar-month' },
+  { k: 'escala5x2', lbl: 'Escala 5×2', ic: 'ti-calendar-week' },
   { k: 'func', lbl: 'Funcionários', ic: 'ti-users' },
   { k: 'ocor', lbl: 'Ocorrências', ic: 'ti-file-description' },
   { k: 'rel', lbl: 'Relatórios', ic: 'ti-report-analytics' },
@@ -162,7 +163,7 @@ function buildTabs() {
 function go(k) {
   State.tab = k;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  ({ ponto: renderPonto, escala: renderEscala, func: renderFunc, ocor: renderOcor, rel: renderRel, cfg: renderCfg }[k])();
+  ({ ponto: renderPonto, escala: renderEscala, escala5x2: renderEscala5x2, func: renderFunc, ocor: renderOcor, rel: renderRel, cfg: renderCfg }[k])();
 }
 
 /* ============================================================
@@ -1083,6 +1084,385 @@ function openModal(title, body, actions) {
 function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
 function noFuncs(msg) {
   document.getElementById('page').innerHTML = `<div class="ph"><div><h2>${TABS.find(t => t.k === State.tab).lbl}</h2></div></div><div class="card"><div class="empty"><i class="ti ti-users"></i>${msg}</div></div>`;
+}
+
+/* ============================================================
+   TAB: ESCALA 5×2
+============================================================ */
+const E5 = {
+  funcs: [], escala: {}, semanaOffset: 0, lojaId: '',
+  TURNO1: { ini: '10:00', fim: '19:00', interv: 60 },
+  TURNO2: { ini: '13:00', fim: '22:00', interv: 60 },
+  COLORS: ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#D946EF','#EA580C','#16A34A'],
+};
+const e5avColor = n => E5.COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%E5.COLORS.length];
+const e5initials = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const e5ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const e5toMin = t => { if(!t)return 0; const[h,m]=t.split(':').map(Number); return h*60+m; };
+
+function e5getSemana() {
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const dow = hoje.getDay();
+  const seg = new Date(hoje);
+  seg.setDate(hoje.getDate() - ((dow+6)%7) + E5.semanaOffset*7);
+  const dias = [];
+  for(let i=0;i<7;i++){ const d=new Date(seg); d.setDate(seg.getDate()+i); dias.push(d); }
+  return dias;
+}
+
+function e5slotHorario(slot) {
+  if(!slot||slot.tipo==='folga') return null;
+  if(slot.ini&&slot.fim) return {ini:slot.ini,fim:slot.fim};
+  return slot.tipo==='t2'?{ini:E5.TURNO2.ini,fim:E5.TURNO2.fim}:{ini:E5.TURNO1.ini,fim:E5.TURNO1.fim};
+}
+
+function e5diasTrab(funcId) { return Object.values(E5.escala[funcId]||{}).filter(v=>v&&v.tipo!=='folga').length; }
+function e5folgas(funcId) { return Object.values(E5.escala[funcId]||{}).filter(v=>v&&v.tipo==='folga').length; }
+
+function e5validaInterjornada(funcId, dia, novoTipo, novoIni, novoFim) {
+  const e = E5.escala[funcId]||{};
+  const iniNovo = e5toMin(novoIni||(novoTipo==='t2'?E5.TURNO2.ini:E5.TURNO1.ini));
+  const fimNovo = e5toMin(novoFim||(novoTipo==='t2'?E5.TURNO2.fim:E5.TURNO1.fim));
+  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  if(dia>0){const ant=e[dia-1];if(ant&&ant.tipo!=='folga'){const h=e5slotHorario(ant);if(h){const fA=e5toMin(h.fim);const diff=iniNovo+(iniNovo<fA?1440:0)-fA;if(diff<660)return{ok:false,msg:`Interjornada: ${Math.floor(diff/60)}h (mín 11h)`};}}}
+  if(dia<6){const prox=e[dia+1];if(prox&&prox.tipo!=='folga'){const h=e5slotHorario(prox);if(h){const iP=e5toMin(h.ini);const diff=iP+(iP<fimNovo?1440:0)-fimNovo;if(diff<660)return{ok:false,msg:`Interjornada dia seguinte: ${Math.floor(diff/60)}h`};}}}
+  return {ok:true};
+}
+
+function e5validaFunc(funcId) {
+  const erros=[], avisos=[];
+  const trab=e5diasTrab(funcId); const folgas=e5folgas(funcId);
+  const e=E5.escala[funcId]||{};
+  if(trab!==5) erros.push(`Deve trabalhar 5 dias (atual: ${trab})`);
+  if(folgas!==2) erros.push(`Deve ter 2 folgas (atual: ${folgas})`);
+  if(e[5]&&e[5].tipo==='folga') erros.push('Não pode ter folga no Sábado');
+  for(let d=0;d<7;d++){
+    if(!e[d]||e[d].tipo==='folga') continue;
+    const h=e5slotHorario(e[d]);
+    const r=e5validaInterjornada(funcId,d,e[d].tipo,h?.ini,h?.fim);
+    if(!r.ok) erros.push(r.msg);
+  }
+  const fi=Object.keys(e).filter(k=>e[k]&&e[k].tipo==='folga').map(Number);
+  if(fi.filter(i=>i>=3&&i<5).length>0) avisos.push('Folgas em Qui/Sex (preferível Seg–Qua)');
+  if(fi.length===2&&Math.abs(fi[0]-fi[1])!==1) avisos.push('Folgas não-sequenciais');
+  return {erros, avisos, ok:erros.length===0};
+}
+
+function e5coberturaFaixa(diaIdx, fIni, fFim) {
+  return E5.funcs.filter(f => {
+    const slot=E5.escala[f.id]?.[diaIdx];
+    if(!slot||slot.tipo==='folga') return false;
+    const h=e5slotHorario(slot); if(!h) return false;
+    return e5toMin(h.ini)<e5toMin(fFim) && e5toMin(h.fim)>e5toMin(fIni);
+  }).length;
+}
+
+async function renderEscala5x2() {
+  E5.lojaId = State.loja.id;
+  document.getElementById('page').innerHTML = `
+    <div class="ph">
+      <div><h2>Escala 5×2</h2><p>Modelo 5 dias trabalhados · 2 folgas · sem folga no Sábado · folgas preferencialmente Seg–Qua.</p></div>
+      <div class="row" style="gap:8px">
+        <button class="btn sm" onclick="e5NavSemana(-1)"><i class="ti ti-chevron-left"></i></button>
+        <span id="e5-semana-titulo" style="font-weight:700;min-width:200px;text-align:center"></span>
+        <button class="btn sm" onclick="e5NavSemana(1)"><i class="ti ti-chevron-right"></i></button>
+        <button class="btn sm" onclick="e5GerarSugestao()"><i class="ti ti-wand"></i> Sugestão</button>
+        <button class="btn p sm" id="e5-btn-salvar" onclick="e5Salvar()" disabled><i class="ti ti-device-floppy"></i> Salvar escala</button>
+      </div>
+    </div>
+    <div class="row" style="gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Colaboradores</div><div class="mono" style="font-size:22px;font-weight:700" id="e5-rs-colab">0</div></div>
+      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Prontos</div><div class="mono" style="font-size:22px;font-weight:700;color:var(--gr)" id="e5-rs-prontos">0</div></div>
+      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Alertas</div><div class="mono" style="font-size:22px;font-weight:700;color:var(--rd)" id="e5-rs-alertas">0</div></div>
+      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Cobertura mín.</div><div class="mono" style="font-size:22px;font-weight:700" id="e5-rs-cob">—</div></div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--line2);border-radius:10px;overflow-x:auto;margin-bottom:14px">
+      <table id="e5-grade" style="border-collapse:collapse;width:100%;min-width:700px"></table>
+    </div>
+    <div id="e5-valid-wrap"></div>
+    <div style="background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:14px;margin-top:4px">
+      <div class="row" style="gap:16px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#EFF6FF;border:2px solid #93C5FD"></div><span style="font-size:12px;font-weight:700;color:#2563EB">T1 · 10:00–19:00</span></div>
+        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F5F3FF;border:2px solid #C4B5FD"></div><span style="font-size:12px;font-weight:700;color:#7C3AED">T2 · 13:00–22:00</span></div>
+        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F9FAFB;border:1px solid #E5E7EB"></div><span style="font-size:12px;color:var(--mut)">Folga</span></div>
+        <div style="flex:1"></div>
+        <span style="font-size:11.5px;color:var(--mut)">Clique em qualquer célula para editar · ✏️ = horário personalizado</span>
+      </div>
+    </div>`;
+
+  if(!E5.funcs.length || E5.lojaId !== State.loja.id) {
+    try {
+      E5.funcs = await getFuncs(State.loja.id);
+      E5.funcs.forEach(f => { if(!E5.escala[f.id]) E5.escala[f.id] = {}; });
+      if(E5.funcs.length) e5GerarSugestao(true);
+    } catch(err) { toast('Erro ao carregar funcionários: ' + err.message, 'err'); }
+  }
+  e5RenderGrade();
+}
+
+function e5NavSemana(dir) { E5.semanaOffset += dir; e5RenderGrade(); }
+
+function e5RenderGrade() {
+  const dias = e5getSemana();
+  const hoje = e5ymd(new Date());
+  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+
+  // título
+  const opts = {day:'2-digit',month:'short'};
+  const tit = document.getElementById('e5-semana-titulo');
+  if(tit) tit.textContent = `${dias[0].toLocaleDateString('pt-BR',opts)} – ${dias[6].toLocaleDateString('pt-BR',opts)}`;
+
+  if(!E5.funcs.length) {
+    const gr = document.getElementById('e5-grade');
+    if(gr) gr.innerHTML = `<tr><td style="padding:30px;text-align:center;color:var(--mut)">Nenhum colaborador. Acesse a aba Funcionários para cadastrar.</td></tr>`;
+    return;
+  }
+
+  // cabeçalho
+  const ths = dias.map((d,i) => {
+    const dow = d.getDay(); const isHoje = e5ymd(d) === hoje;
+    const cor = dow===0?'var(--am)':dow===6?'var(--bl)':'var(--ink)';
+    return `<th style="padding:10px 6px;border-bottom:2px solid var(--line2);text-align:center;min-width:88px;background:var(--surface)">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:${cor};opacity:.7">${DOW5[dow]}</div>
+      <div style="font-size:${isHoje?'15':'14'}px;font-weight:800;color:${isHoje?'var(--bl)':cor};${isHoje?'background:var(--bl);color:#fff;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;':''}">${d.getDate()}</div>
+    </th>`;
+  }).join('');
+
+  // linhas
+  const rows = E5.funcs.map(f => {
+    const e = E5.escala[f.id] || {};
+    const v = e5validaFunc(f.id);
+    const cells = dias.map((d,i) => {
+      const slot = e[i] || {tipo:'t1'};
+      const isSab = d.getDay() === 6;
+      let bg,brd,cor;
+      if(slot.tipo==='folga'){
+        bg=isSab?'#FEF2F2':'#F9FAFB'; brd=isSab?'#FECACA':'#E5E7EB'; cor=isSab?'#DC2626':'#9CA3AF';
+      } else if(slot.tipo==='t2'){
+        bg='#F5F3FF';brd='#C4B5FD';cor='#7C3AED';
+      } else {
+        bg='#EFF6FF';brd='#93C5FD';cor='#2563EB';
+      }
+      const h = e5slotHorario(slot);
+      const isCustom = h&&slot.ini&&slot.fim&&(slot.ini!==E5.TURNO1.ini||slot.fim!==E5.TURNO1.fim)&&(slot.ini!==E5.TURNO2.ini||slot.fim!==E5.TURNO2.fim);
+      const inner = slot.tipo==='folga'
+        ? `<div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:${cor}">Folga</div>`
+        : `<div style="font-family:monospace;font-size:11px;font-weight:600;color:${cor};line-height:1.3">${h.ini}<br>${h.fim}</div>
+           <div style="font-size:9px;font-weight:800;text-transform:uppercase;color:${cor}">${slot.tipo==='t2'?'T2':'T1'}${isCustom?' ✏️':''}</div>`;
+      return `<td style="padding:2px;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2)">
+        <div onclick="e5OpenModal('${f.id}',${i},'${e5ymd(d)}')" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;cursor:pointer;border-radius:8px;background:${bg};border:2px solid ${brd};margin:3px;transition:.12s" onmouseover="this.style.filter='brightness(.92)'" onmouseout="this.style.filter=''">${inner}</div>
+      </td>`;
+    }).join('');
+    const dTrab = e5diasTrab(f.id);
+    const statusIco = v.ok ? '✅' : v.erros.length ? '❌' : '⚠️';
+    return `<tr>
+      <td style="padding:8px 10px;border-right:2px solid var(--line2);border-bottom:1px solid var(--line2);background:var(--surface);position:sticky;left:0;z-index:5;min-width:150px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:30px;height:30px;border-radius:9px;background:${e5avColor(f.nome)};display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;color:#fff;flex-shrink:0">${e5initials(f.nome)}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.nome.split(' ')[0])}</div>
+            <div style="font-size:10px;color:var(--mut)">${dTrab}/5 dias</div>
+          </div>
+          <span style="font-size:14px">${statusIco}</span>
+        </div>
+      </td>${cells}
+    </tr>`;
+  }).join('');
+
+  // cobertura
+  const faixas = [
+    {label:'10–13h',ini:'10:00',fim:'13:00'},
+    {label:'13–19h',ini:'13:00',fim:'19:00'},
+    {label:'19–22h',ini:'19:00',fim:'22:00'},
+  ];
+  const tfoot = faixas.map(fx => {
+    const cells = dias.map((_,i) => {
+      const n = e5coberturaFaixa(i,fx.ini,fx.fim);
+      const bg = n>=3?'#ECFDF5':n===2?'#FFFBEB':n===1?'#FEF2F2':'#F9FAFB';
+      const cor = n>=3?'#059669':n===2?'#D97706':n===1?'#DC2626':'#9CA3AF';
+      return `<td style="border-right:1px solid var(--line2);text-align:center;padding:5px 2px;background:${bg}">
+        <div style="font-size:11px;font-weight:800;color:${cor}">${n}</div>
+        <div style="height:4px;border-radius:999px;background:${cor};opacity:.3;margin:3px auto;width:60%"></div>
+      </td>`;
+    }).join('');
+    return `<tr>
+      <td style="padding:4px 10px;font-size:10px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;background:var(--surface);position:sticky;left:0;z-index:5;border-top:1px solid var(--line2)">${fx.label}</td>
+      ${cells}
+    </tr>`;
+  }).join('');
+
+  const grade = document.getElementById('e5-grade');
+  if(grade) grade.innerHTML = `
+    <thead><tr>
+      <th style="padding:10px;border-bottom:2px solid var(--line2);background:var(--surface);position:sticky;left:0;z-index:10;min-width:150px;text-align:left"><span style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--mut)">Colaborador</span></th>
+      ${ths}
+    </tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot>${tfoot}</tfoot>`;
+
+  // resumo
+  const prontos = E5.funcs.filter(f=>e5validaFunc(f.id).ok).length;
+  const alertas = E5.funcs.length - prontos;
+  const e5rc = document.getElementById('e5-rs-colab'); if(e5rc) e5rc.textContent = E5.funcs.length;
+  const e5rp = document.getElementById('e5-rs-prontos'); if(e5rp) e5rp.textContent = prontos;
+  const e5ra = document.getElementById('e5-rs-alertas'); if(e5ra) e5ra.textContent = alertas;
+  const cobOk = dias.filter((_,i)=>E5.funcs.filter(f=>{const s=E5.escala[f.id]?.[i];return !s||s.tipo!=='folga';}).length>=2).length;
+  const e5rcob = document.getElementById('e5-rs-cob'); if(e5rcob){ e5rcob.textContent=`${cobOk}/7`; e5rcob.style.color=cobOk===7?'var(--gr)':cobOk>=5?'var(--am)':'var(--rd)'; }
+
+  // validação
+  e5RenderValidacao();
+
+  // botão salvar
+  const tudoOk = E5.funcs.length>0 && E5.funcs.every(f=>e5validaFunc(f.id).ok);
+  const btn = document.getElementById('e5-btn-salvar'); if(btn) btn.disabled = !tudoOk;
+}
+
+function e5RenderValidacao() {
+  const wrap = document.getElementById('e5-valid-wrap'); if(!wrap) return;
+  if(!E5.funcs.length){ wrap.innerHTML=''; return; }
+  const problemas = E5.funcs.map(f=>({...e5validaFunc(f.id),nome:f.nome.split(' ')[0]})).filter(v=>!v.ok||v.avisos.length);
+  if(!problemas.length){
+    wrap.innerHTML=`<div class="card cpad" style="margin-bottom:14px;border-color:var(--gr)"><span style="color:var(--gr);font-weight:700"><i class="ti ti-circle-check"></i> Escala válida — pode salvar!</span></div>`;
+    return;
+  }
+  const items = problemas.map(p=>`<div style="margin-bottom:8px"><b style="font-size:12px">${esc(p.nome)}</b>
+    <ul style="list-style:none;padding:0;margin:3px 0 0;display:flex;flex-direction:column;gap:2px">
+      ${p.erros.map(e=>`<li style="font-size:12px;color:var(--rd)">❌ ${esc(e)}</li>`).join('')}
+      ${p.avisos.map(a=>`<li style="font-size:12px;color:var(--am)">⚠️ ${esc(a)}</li>`).join('')}
+    </ul></div>`).join('');
+  wrap.innerHTML=`<div class="card cpad" style="margin-bottom:14px;border-color:var(--rd)"><b style="color:var(--rd)"><i class="ti ti-alert-triangle"></i> Corrija antes de salvar</b><div style="margin-top:8px">${items}</div></div>`;
+}
+
+let _e5mFunc, _e5mDia, _e5mDate, _e5mTipo = 't1';
+function e5OpenModal(funcId, diaIdx, dateStr) {
+  _e5mFunc=funcId; _e5mDia=diaIdx; _e5mDate=dateStr;
+  const func = E5.funcs.find(f=>f.id===funcId);
+  const slot = E5.escala[funcId]?.[diaIdx] || {tipo:'t1'};
+  const h = e5slotHorario(slot);
+  const iniVal = h?h.ini:(slot.tipo==='t2'?E5.TURNO2.ini:E5.TURNO1.ini);
+  const fimVal = h?h.fim:(slot.tipo==='t2'?E5.TURNO2.fim:E5.TURNO1.fim);
+  _e5mTipo = slot.tipo==='folga'?'folga':slot.tipo;
+  const dow = new Date(dateStr.replace(/-/g,'/')).getDay();
+  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  openModal(
+    `${esc(func.nome.split(' ')[0])} · ${DOW5[dow]}, ${new Date(dateStr.replace(/-/g,'/')).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})}`,
+    `<div class="row" style="gap:6px;margin-bottom:4px">
+      <button id="e5m-trab" class="btn${slot.tipo!=='folga'?' p':''}" onclick="e5SetModalTipo('trab')" style="flex:1">Trabalha</button>
+      <button id="e5m-folga" class="btn${slot.tipo==='folga'?' p':''}" onclick="e5SetModalTipo('folga')" style="flex:1">Folga</button>
+    </div>
+    <div id="e5m-turno-wrap" style="${slot.tipo==='folga'?'display:none':''}">
+      <label class="fl" style="margin-top:6px">Sugestão de turno</label>
+      <div class="row" style="gap:6px;margin-bottom:10px">
+        <button id="e5m-t1" class="btn${slot.tipo==='t1'?' p':''}" onclick="e5SetModalTurno('t1')" style="flex:1">T1 · 10:00–19:00</button>
+        <button id="e5m-t2" class="btn${slot.tipo==='t2'?' p':''}" onclick="e5SetModalTurno('t2')" style="flex:1">T2 · 13:00–22:00</button>
+      </div>
+      <label class="fl">Horário personalizado</label>
+      <div class="row" style="gap:10px">
+        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5m-ini" value="${iniVal}" oninput="e5CheckWarn()"></div>
+        <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5m-fim" value="${fimVal}" oninput="e5CheckWarn()"></div>
+      </div>
+      <p class="mut" style="font-size:11px;margin-top:5px">Clique em T1 ou T2 para preencher, ou edite manualmente.</p>
+    </div>
+    <div id="e5m-warn" style="display:none;background:var(--am-soft,#FFFBEB);border:1px solid #FDE68A;border-radius:7px;padding:9px 12px;font-size:12px;color:var(--am);font-weight:600;margin-top:4px"></div>`,
+    [{lbl:'Cancelar',cls:'',fn:'closeModal()'},{lbl:'Confirmar',cls:'p',fn:'e5SaveModal()'}]
+  );
+}
+function e5SetModalTipo(tipo) {
+  const isFolga = tipo==='folga';
+  _e5mTipo = isFolga?'folga':(_e5mTipo==='folga'?'t1':_e5mTipo);
+  const bt=document.getElementById('e5m-trab'); if(bt) bt.className='btn'+(isFolga?'':' p');
+  const bf=document.getElementById('e5m-folga'); if(bf) bf.className='btn'+(isFolga?' p':'');
+  const tw=document.getElementById('e5m-turno-wrap'); if(tw) tw.style.display=isFolga?'none':'';
+  e5CheckWarn();
+}
+function e5SetModalTurno(t) {
+  _e5mTipo=t;
+  const t1=document.getElementById('e5m-t1'); if(t1) t1.className='btn'+(t==='t1'?' p':'');
+  const t2=document.getElementById('e5m-t2'); if(t2) t2.className='btn'+(t==='t2'?' p':'');
+  const turno=t==='t2'?E5.TURNO2:E5.TURNO1;
+  const ini=document.getElementById('e5m-ini'); if(ini) ini.value=turno.ini;
+  const fim=document.getElementById('e5m-fim'); if(fim) fim.value=turno.fim;
+  e5CheckWarn();
+}
+function e5CheckWarn() {
+  const wEl = document.getElementById('e5m-warn'); if(!wEl) return;
+  if(_e5mTipo==='folga'){
+    const dow=new Date(_e5mDate.replace(/-/g,'/')).getDay();
+    if(dow===6){wEl.style.display='';wEl.textContent='⚠️ Folga no Sábado não permitida';return;}
+  } else {
+    const ini=document.getElementById('e5m-ini')?.value;
+    const fim=document.getElementById('e5m-fim')?.value;
+    if(ini&&fim){
+      if(e5toMin(fim)<=e5toMin(ini)){wEl.style.display='';wEl.textContent='⚠️ Saída deve ser após a entrada';return;}
+      const r=e5ValidaInterjornada(_e5mFunc,_e5mDia,_e5mTipo,ini,fim);
+      if(!r.ok){wEl.style.display='';wEl.textContent='⚠️ '+r.msg;return;}
+    }
+  }
+  wEl.style.display='none';
+}
+function e5ValidaInterjornada(funcId, dia, tipo, ini, fim) { return e5validaInterjornada(funcId, dia, tipo, ini, fim); }
+function e5SaveModal() {
+  if(!E5.escala[_e5mFunc]) E5.escala[_e5mFunc]={};
+  if(_e5mTipo==='folga'){
+    E5.escala[_e5mFunc][_e5mDia]={tipo:'folga'};
+  } else {
+    const ini=document.getElementById('e5m-ini')?.value;
+    const fim=document.getElementById('e5m-fim')?.value;
+    const isT1=(ini===E5.TURNO1.ini&&fim===E5.TURNO1.fim);
+    const isT2=(ini===E5.TURNO2.ini&&fim===E5.TURNO2.fim);
+    const tipo=isT2?'t2':isT1?'t1':_e5mTipo;
+    E5.escala[_e5mFunc][_e5mDia]={tipo,ini,fim};
+  }
+  closeModal(); e5RenderGrade();
+}
+
+function e5GerarSugestao(silencioso=false) {
+  if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
+  const combFolgas=[[0,1],[1,2],[0,2],[2,3],[3,4],[0,3],[1,3],[4,6],[3,6],[0,6],[1,6],[2,6]].filter(([a,b])=>a!==5&&b!==5);
+  const folgas={};
+  E5.funcs.forEach((f,idx)=>{ folgas[f.id]=combFolgas[idx%combFolgas.length]; });
+  const turnoBase={};
+  E5.funcs.forEach((f,idx)=>{ turnoBase[f.id]=idx%2===0?'t1':'t2'; });
+  for(let d=0;d<7;d++){
+    const trab=E5.funcs.filter(f=>!folgas[f.id].includes(d));
+    if(!trab.length) continue;
+    if(!trab.filter(f=>turnoBase[f.id]==='t2').length){
+      const c=trab.filter(f=>turnoBase[f.id]==='t1');
+      if(c.length) turnoBase[c[0].id]='t2';
+    }
+  }
+  E5.funcs.forEach(f=>{
+    const e={};
+    for(let d=0;d<7;d++) e[d]=folgas[f.id].includes(d)?{tipo:'folga'}:{tipo:turnoBase[f.id]};
+    E5.escala[f.id]=e;
+  });
+  for(let d=0;d<7;d++){
+    const trab=E5.funcs.filter(f=>E5.escala[f.id][d].tipo!=='folga');
+    if(!trab.length) continue;
+    if(!trab.filter(f=>E5.escala[f.id][d].tipo==='t2').length) E5.escala[trab[0].id][d]={tipo:'t2'};
+  }
+  e5RenderGrade();
+  if(!silencioso) toast('Sugestão gerada! Ajuste conforme necessário.');
+}
+
+async function e5Salvar() {
+  if(!E5.funcs.every(f=>e5validaFunc(f.id).ok)){toast('Corrija os erros antes de salvar','err');return;}
+  const dias = e5getSemana();
+  const semanaKey = e5ymd(dias[0]);
+  const data = {semana:semanaKey, geradoEm:new Date().toISOString(), escala:{}};
+  E5.funcs.forEach(f=>{
+    data.escala[f.id]={nome:f.nome, dias:{}};
+    for(let d=0;d<7;d++){
+      const slot=E5.escala[f.id]?.[d];
+      const h = e5slotHorario(slot);
+      data.escala[f.id].dias[d] = (!slot||slot.tipo==='folga') ? {on:false} : {on:true,ini:h.ini,fim:h.fim,interv:60};
+    }
+  });
+  try {
+    await api('PUT', `/api/data/escala5x2:${E5.lojaId}:${semanaKey}`, data);
+    toast('Escala 5×2 salva com sucesso!', 'ok');
+    const btn=document.getElementById('e5-btn-salvar'); if(btn) btn.disabled=true;
+  } catch(err) { toast('Erro ao salvar: ' + err.message, 'err'); }
 }
 
 /* ============================================================
