@@ -1257,8 +1257,8 @@ function e5SalvarCfg() {
 
 async function renderEscala5x2() {
   E5.lojaId = State.loja.id;
-  // Sempre recarrega config do localStorage ao entrar na aba
-  E5.cfg = e5LoadCfg();
+  // Usa config já em memória (setada por e5SalvarCfg), ou carrega do localStorage
+  if(!E5.cfg) E5.cfg = e5LoadCfg();
   e5SaveCfg(E5.cfg); // aplica horários nos turnos
 
   const c = E5.cfg;
@@ -1525,13 +1525,10 @@ function e5SaveModal() {
 function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
   const n = E5.funcs.length;
-  // Usa config já definida por e5SalvarCfg; se não houver, abre config primeiro
-  if(!E5.cfg){
-    toast('Configure a loja antes de gerar a sugestão','warn');
-    e5RenderConfig();
-    return;
-  }
+  // Usa config em memória — se não houver, abre tela de config
+  if(!E5.cfg){toast('Configure a loja primeiro','warn');e5RenderConfig();return;}
   const cfg = E5.cfg;
+  toast('Gerando... domingo=' + (cfg.fechaDomingo===true?'FECHADO':'ABERTO'), 'ok');
 
   /* ----------------------------------------------------------------
      REGRAS:
