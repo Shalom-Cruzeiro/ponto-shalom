@@ -1245,7 +1245,8 @@ function e5RenderConfig() {
 }
 
 function e5SalvarCfg() {
-  const fechaDomingo = document.querySelector('input[name="e5dom"]:checked')?.value === 'fecha';
+  const radioChecked = document.querySelector('input[name="e5dom"]:checked');
+  const fechaDomingo = radioChecked ? radioChecked.value === 'fecha' : false;
   const cfg = {
     fechaDomingo,
     t1ini: document.getElementById('e5c-t1ini').value || '10:00',
@@ -1255,8 +1256,9 @@ function e5SalvarCfg() {
     domIni: document.getElementById('e5c-domini')?.value || '14:00',
     domFim: document.getElementById('e5c-domfim')?.value || '20:00',
   };
+  console.log('[E5] Salvando cfg:', JSON.stringify(cfg));
   e5SaveCfg(cfg);
-  toast('Configuração salva!', 'ok');
+  toast('Salvo! Domingo: ' + (fechaDomingo ? 'FECHADO' : 'ABERTO') + ' | T1: ' + cfg.t1ini + '-' + cfg.t1fim, 'ok');
   renderEscala5x2();
 }
 
@@ -1561,6 +1563,7 @@ function e5GerarSugestao(silencioso=false) {
   E5.funcs.forEach(f => { esc[f.id] = {}; for(let d=0;d<7;d++) esc[f.id][d]='trabalha'; });
 
   // 3. Aplica domingo
+  console.log('[E5] cfg.fechaDomingo=', cfg.fechaDomingo, 'cfg=', JSON.stringify(cfg));
   if(cfg.fechaDomingo) {
     E5.funcs.forEach(f => { esc[f.id][0] = 'folga'; });
   } else {
