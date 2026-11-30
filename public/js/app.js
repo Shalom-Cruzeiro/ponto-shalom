@@ -1553,31 +1553,34 @@ function e5GerarSugestao(silencioso=false) {
     E5.funcs.forEach((f,i) => { if(i%2===0) esc[f.id][0]='folga'; });
   }
 
-  // 4. Distribui 1 folga extra por func em Seg–Sex, máx 1 por dia
-  const folgaExtra = Array(7).fill(0);
+  // 4. Distribui 1 folga extra por func em Seg–Sex
+  //    Regra: máx 1 T1 E máx 1 T2 folgando por dia → nunca deixa dia descoberto
+  const folgaPorDia = { t1: Array(7).fill(0), t2: Array(7).fill(0) };
   const ORDEM = [1,2,3,4,5];
 
   E5.funcs.forEach(f => {
+    const meuTurno = turnoBase[f.id];
     let escolhido = null;
-    // Tenta com limite de 1 folga por dia
     for(const d of ORDEM){
-      if(folgaExtra[d] >= 1) continue;
-      const t1rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t1' && ff.id!==f.id && esc[ff.id][d]!=='folga');
-      const t2rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t2' && ff.id!==f.id && esc[ff.id][d]!=='folga');
-      if(t1rest.length<1 || t2rest.length<1) continue;
-      escolhido=d; break;
+      // Já tem 1 do meu turno folgando nesse dia → pula
+      if(folgaPorDia[meuTurno][d] >= 1) continue;
+      // Precisa restar pelo menos 1 T1 E 1 T2 trabalhando após minha folga
+      const t1rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t1' && ff.id!==f.id && esc[ff.id][d]!=='folga').length;
+      const t2rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t2' && ff.id!==f.id && esc[ff.id][d]!=='folga').length;
+      if(t1rest < 1 || t2rest < 1) continue;
+      escolhido = d; break;
     }
-    // Fallback: relaxa limite para 2
+    // Fallback: se não achou dia ideal, usa qualquer dia que ainda tenha alguém
     if(!escolhido) {
       for(const d of ORDEM){
         if(esc[f.id][d]==='folga') continue;
         const rest = E5.funcs.filter(ff=>ff.id!==f.id && esc[ff.id][d]!=='folga');
-        if(rest.length>=2){ escolhido=d; break; }
+        if(rest.length >= 2){ escolhido = d; break; }
       }
     }
-    if(!escolhido) escolhido=3; // último recurso
-    esc[f.id][escolhido]='folga';
-    folgaExtra[escolhido]++;
+    if(!escolhido) escolhido = 3; // último recurso
+    esc[f.id][escolhido] = 'folga';
+    folgaPorDia[meuTurno][escolhido]++;
   });
 
   // 5. Converte para E5.escala com horários reais
