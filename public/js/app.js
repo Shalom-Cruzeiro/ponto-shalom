@@ -1155,11 +1155,18 @@ function e5validaInterjornada(funcId, dia, novoTipo, novoIni, novoFim) {
 
 function e5validaFunc(funcId) {
   const erros=[], avisos=[];
-  const trab=e5diasTrab(funcId); const folgas=e5folgas(funcId);
+  const cfg = E5.cfg || e5LoadCfg();
   const e=E5.escala[funcId]||{};
+  // Conta dias trabalhados e folgas (domingo fechado = folga automática, não conta como erro)
+  let trab=0, folgas=0;
+  for(let d=0;d<7;d++){
+    const slot=e[d];
+    if(!slot||slot.tipo==='folga') folgas++;
+    else trab++;
+  }
   if(trab!==5) erros.push(`Deve trabalhar 5 dias (atual: ${trab})`);
   if(folgas!==2) erros.push(`Deve ter 2 folgas (atual: ${folgas})`);
-  if(e[5]&&e[5].tipo==='folga') erros.push('Não pode ter folga no Sábado');
+  if(e[6]&&e[6].tipo==='folga') erros.push('Não pode ter folga no Sábado');
   for(let d=0;d<7;d++){
     if(!e[d]||e[d].tipo==='folga') continue;
     const h=e5slotHorario(e[d]);
@@ -1167,8 +1174,11 @@ function e5validaFunc(funcId) {
     if(!r.ok) erros.push(r.msg);
   }
   const fi=Object.keys(e).filter(k=>e[k]&&e[k].tipo==='folga').map(Number);
-  if(fi.filter(i=>i>=3&&i<5).length>0) avisos.push('Folgas em Qui/Sex (preferível Seg–Qua)');
-  if(fi.length===2&&Math.abs(fi[0]-fi[1])!==1) avisos.push('Folgas não-sequenciais');
+  // Avisos: folgas em Qui/Sex (exceto quando domingo é folga automática)
+  const folgasSeqSex=fi.filter(i=>i>=4&&i<=5);
+  if(folgasSeqSex.length>0 && !fi.includes(0)) avisos.push('Folgas em Qui/Sex (preferível Seg–Qua)');
+  // Folgas não-sequenciais só avisa se não inclui domingo
+  if(fi.length===2 && !fi.includes(0) && Math.abs(fi[0]-fi[1])!==1) avisos.push('Folgas não-sequenciais');
   return {erros, avisos, ok:erros.length===0};
 }
 
@@ -1511,87 +1521,89 @@ function e5SaveModal() {
 function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
   const n = E5.funcs.length;
-  const fechaDom = !!E5.fechaDomingo; // true = loja fecha domingo, todos folgam
+  const cfg = E5.cfg || e5LoadCfg();
 
-  // REGRAS FIXAS:
-  // - Sábado (6): NUNCA folga
-  // - Se loja fecha domingo: domingo = folga automática para todos, 2a folga = Seg ou Ter
-  // - Se loja abre domingo: metade folga domingo, outra metade folga Seg ou Ter
-  // - Nunca deixar faixa horária descoberta (sempre ≥1 T1 e ≥1 T2 por dia trabalhado)
-  // - Preferência: Seg > Ter > Qua > Qui > Sex
+  /* ----------------------------------------------------------------
+     REGRAS:
+     1. Sábado (6): ninguém folga jamais
+     2. Loja fecha domingo: todos folgam domingo → só precisam de 1 folga extra (Seg ou Ter)
+     3. Loja abre domingo: índices pares folgam domingo com horário especial; ímpares trabalham domingo
+        → todos precisam de 1 folga extra (Seg ou Ter)
+     4. Folga extra: distribuída uma por dia, preferência Seg > Ter > Qua > Qui > Sex
+     5. Nunca deixar um dia sem ao menos 1 T1 E 1 T2 trabalhando
+  ---------------------------------------------------------------- */
 
-  // 1. Turno base alternado (T1 e T2)
+  // 1. Turno base: alterna T1/T2
   const turnoBase = {};
-  E5.funcs.forEach((f,idx) => { turnoBase[f.id] = idx%2===0?'t1':'t2'; });
+  E5.funcs.forEach((f,i) => { turnoBase[f.id] = i%2===0 ? 't1' : 't2'; });
+  // garante que há pelo menos 1 T1 e 1 T2
   if(!E5.funcs.some(f=>turnoBase[f.id]==='t1') && n>0) turnoBase[E5.funcs[0].id]='t1';
   if(!E5.funcs.some(f=>turnoBase[f.id]==='t2') && n>1) turnoBase[E5.funcs[1].id]='t2';
 
-  // 2. Dias preferidos para a folga extra (nunca sáb=6, nunca dom=0 se fecha)
-  // Seg=1, Ter=2, Qua=3, Qui=4, Sex=5
-  const diasExtra = [1,2,3,4,5]; // em ordem de preferência
+  // 2. Monta escala: todos trabalham por padrão
+  // esc[funcId][dia 0..6] = 'folga' | 'trabalha'
+  const esc = {};
+  E5.funcs.forEach(f => { esc[f.id] = {}; for(let d=0;d<7;d++) esc[f.id][d]='trabalha'; });
 
-  // 3. Monta escala
-  const escala = {}; // funcId -> array[7] de tipo
-  E5.funcs.forEach(f => { escala[f.id] = Array(7).fill(null); });
+  // 3. Aplica domingo
+  if(cfg.fechaDomingo) {
+    E5.funcs.forEach(f => { esc[f.id][0] = 'folga'; });
+  } else {
+    // Pares folgam domingo, ímpares trabalham com horário especial
+    E5.funcs.forEach((f,i) => { if(i%2===0) esc[f.id][0]='folga'; });
+  }
 
-  // Domingo: se fecha, todos folgam; se abre, metade folga (pares folgam, ímpares trabalham)
-  E5.funcs.forEach((f,idx) => {
-    if(fechaDom) {
-      escala[f.id][0] = 'folga';
-    } else {
-      // alternado: índice par folga domingo, ímpar trabalha
-      escala[f.id][0] = idx%2===0 ? 'folga' : turnoBase[f.id];
-    }
-  });
+  // 4. Distribui 1 folga extra por func em Seg–Sex, máx 1 por dia
+  const folgaExtra = Array(7).fill(0);
+  const ORDEM = [1,2,3,4,5];
 
-  // Sábado: todos trabalham
-  E5.funcs.forEach(f => { escala[f.id][6] = turnoBase[f.id]; });
-
-  // Seg a Sex: define turno padrão primeiro
-  for(let d=1;d<=5;d++) E5.funcs.forEach(f => { escala[f.id][d] = turnoBase[f.id]; });
-
-  // 4. Atribui 1 folga extra por funcionário (Seg–Sex), máximo 1 folga por dia
-  const folgasPorDia = Array(7).fill(0);
-  E5.funcs.forEach(f => { if(escala[f.id][0]==='folga') folgasPorDia[0]++; });
-
-  E5.funcs.forEach((f) => {
-    // Encontra o melhor dia em ordem de preferência (Seg, Ter, Qua, Qui, Sex)
-    // com no máximo 1 folga por dia e sem quebrar cobertura T1/T2
+  E5.funcs.forEach(f => {
     let escolhido = null;
-    for(const d of diasExtra) {
-      // Máximo 1 folga por dia
-      if(folgasPorDia[d] >= 1) continue;
-      // Verifica cobertura: precisa restar ao menos 1 T1 e 1 T2 no dia
-      const t1sRestantes = E5.funcs.filter(ff => turnoBase[ff.id]==='t1' && ff.id!==f.id && escala[ff.id][d]!=='folga');
-      const t2sRestantes = E5.funcs.filter(ff => turnoBase[ff.id]==='t2' && ff.id!==f.id && escala[ff.id][d]!=='folga');
-      if(t1sRestantes.length < 1 || t2sRestantes.length < 1) continue;
-      escolhido = d;
-      break;
+    // Tenta com limite de 1 folga por dia
+    for(const d of ORDEM){
+      if(folgaExtra[d] >= 1) continue;
+      const t1rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t1' && ff.id!==f.id && esc[ff.id][d]!=='folga');
+      const t2rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t2' && ff.id!==f.id && esc[ff.id][d]!=='folga');
+      if(t1rest.length<1 || t2rest.length<1) continue;
+      escolhido=d; break;
     }
-    // Fallback: dia com menos folgas que ainda tenha cobertura mínima
+    // Fallback: relaxa limite para 2
     if(!escolhido) {
-      for(const d of diasExtra) {
-        const restantes = E5.funcs.filter(ff => ff.id!==f.id && escala[ff.id][d]!=='folga');
-        if(restantes.length >= 2){ escolhido=d; break; }
+      for(const d of ORDEM){
+        if(esc[f.id][d]==='folga') continue;
+        const rest = E5.funcs.filter(ff=>ff.id!==f.id && esc[ff.id][d]!=='folga');
+        if(rest.length>=2){ escolhido=d; break; }
       }
     }
-    if(!escolhido) escolhido = 3; // quarta como último recurso
-    escala[f.id][escolhido] = 'folga';
-    folgasPorDia[escolhido]++;
+    if(!escolhido) escolhido=3; // último recurso
+    esc[f.id][escolhido]='folga';
+    folgaExtra[escolhido]++;
   });
 
-  // 5. Aplica para E5.escala
+  // 5. Converte para E5.escala com horários reais
   E5.funcs.forEach(f => {
     E5.escala[f.id] = {};
-    for(let d=0;d<7;d++) E5.escala[f.id][d] = escala[f.id][d]==='folga' ? {tipo:'folga'} : {tipo:escala[f.id][d]||turnoBase[f.id]};
+    for(let d=0;d<7;d++){
+      if(esc[f.id][d]==='folga'){
+        E5.escala[f.id][d] = {tipo:'folga'};
+      } else if(d===0 && !cfg.fechaDomingo){
+        // domingo especial
+        E5.escala[f.id][d] = {tipo:'t1', ini:cfg.domIni, fim:cfg.domFim};
+      } else if(turnoBase[f.id]==='t2'){
+        E5.escala[f.id][d] = {tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim};
+      } else {
+        E5.escala[f.id][d] = {tipo:'t1', ini:cfg.t1ini, fim:cfg.t1fim};
+      }
+    }
   });
 
-  // 6. Garante T2 em todo dia com trabalhadores
+  // 6. Garante T2 em todo dia com gente
   for(let d=0;d<7;d++){
     const trab = E5.funcs.filter(f=>E5.escala[f.id][d].tipo!=='folga');
     if(!trab.length) continue;
     if(!trab.some(f=>E5.escala[f.id][d].tipo==='t2')){
-      E5.escala[trab[0].id][d] = {tipo:'t2'};
+      const f = trab[0];
+      E5.escala[f.id][d] = {tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim};
     }
   }
 
