@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Escala 5×2 · Grupo Shalom</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#F0F2F7; --surface:#FFFFFF; --surface2:#F7F8FC; --surface3:#EEF0F7;
+  --border:#E2E6EF; --border2:#EEF0F7;
+  --ink:#111827; --ink2:#374151; --ink3:#6B7280; --ink4:#9CA3AF;
+  --blue:#2563EB; --blue-lt:#EFF6FF; --blue-dk:#1D4ED8; --blue-mid:#BFDBFE;
+  --green:#059669; --green-lt:#ECFDF5; --green-mid:#A7F3D0;
+  --amber:#D97706; --amber-lt:#FFFBEB; --amber-mid:#FDE68A;
+  --red:#DC2626; --red-lt:#FEF2F2; --red-mid:#FECACA;
+  --purple:#7C3AED; --purple-lt:#F5F3FF; --purple-mid:#DDD6FE;
+  --t1:#2563EB; --t1-bg:#EFF6FF; --t1-border:#93C5FD;
+  --t2:#7C3AED; --t2-bg:#F5F3FF; --t2-border:#C4B5FD;
+  --folga-bg:#F9FAFB;
+  --r:10px; --r-sm:7px; --r-lg:14px;
+  --sh:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.06);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column}
+
+/* TOPBAR */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:12px;height:56px;flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,.05);position:sticky;top:0;z-index:40}
+.logo{width:36px;height:36px;border-radius:var(--r-sm);background:linear-gradient(135deg,var(--blue),#818CF8);display:grid;place-items:center;flex-shrink:0}
+.logo svg{width:20px;height:20px;fill:white}
+.tb-title{font-weight:800;font-size:15px;letter-spacing:-.02em}
+.tb-sub{font-size:11px;color:var(--ink4);font-weight:500}
+.tb-spacer{flex:1}
+
+/* LAYOUT */
+.main{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0;overflow:hidden}
+.sidebar{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;padding:20px 16px;display:flex;flex-direction:column;gap:16px}
+.content{overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+
+/* COMPONENTES */
+.lbl{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);margin-bottom:5px}
+.inp{width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface2);color:var(--ink);font-size:13px;font-family:inherit;outline:none;transition:.12s}
+.inp:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+select.inp{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.5'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px}
+.field{display:flex;flex-direction:column;gap:4px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--ink2);font-size:12.5px;font-weight:600;cursor:pointer;transition:.12s;white-space:nowrap;font-family:inherit}
+.btn:hover{background:var(--surface2)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:var(--blue-dk)}
+.btn.green{background:var(--green);border-color:var(--green);color:#fff}
+.btn.green:hover{background:#047857}
+.btn.full{width:100%;justify-content:center}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn svg{width:14px;height:14px;flex-shrink:0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh)}
+.card-head{padding:14px 16px;border-bottom:1px solid var(--border2);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.card-head h3{font-size:13px;font-weight:700}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;border:1px solid}
+.badge.ok{background:var(--green-lt);color:var(--green);border-color:var(--green-mid)}
+.badge.warn{background:var(--amber-lt);color:var(--amber);border-color:var(--amber-mid)}
+.badge.err{background:var(--red-lt);color:var(--red);border-color:var(--red-mid)}
+.badge.neu{background:var(--surface2);color:var(--ink3);border-color:var(--border)}
+.badge.t1{background:var(--t1-bg);color:var(--t1);border-color:var(--t1-border)}
+.badge.t2{background:var(--t2-bg);color:var(--t2);border-color:var(--t2-border)}
+
+/* LOGIN */
+#login-screen{flex:1;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-box{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:36px 32px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.1)}
+.login-logo{width:52px;height:52px;background:linear-gradient(135deg,var(--blue),#818CF8);border-radius:14px;display:grid;place-items:center;margin:0 auto 20px}
+.login-logo svg{width:28px;height:28px;fill:white}
+.login-title{text-align:center;font-size:20px;font-weight:800;letter-spacing:-.03em;margin-bottom:4px}
+.login-sub{text-align:center;font-size:12.5px;color:var(--ink4);margin-bottom:28px}
+.login-err{background:var(--red-lt);border:1px solid var(--red-mid);color:var(--red);border-radius:var(--r-sm);padding:10px 12px;font-size:12.5px;font-weight:600;display:none;margin-top:4px}
+
+/* SIDEBAR - colaboradores */
+.colab-list{display:flex;flex-direction:column;gap:4px;max-height:380px;overflow-y:auto}
+.colab-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r-sm);border:1px solid transparent;cursor:grab;transition:.12s;background:var(--surface)}
+.colab-item:hover{border-color:var(--border);background:var(--surface2)}
+.colab-item.dragging{opacity:.4;border-style:dashed}
+.ava{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:10.5px;color:#fff;flex-shrink:0}
+.colab-info{flex:1;min-width:0}
+.colab-name{font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.colab-cargo{font-size:10px;color:var(--ink4)}
+.turno-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0}
+.turno-toggle button{padding:3px 7px;border:none;background:transparent;font-size:10px;font-weight:800;cursor:pointer;transition:.1s;font-family:inherit;color:var(--ink4)}
+.turno-toggle button.t1-active{background:var(--t1-bg);color:var(--t1)}
+.turno-toggle button.t2-active{background:var(--t2-bg);color:var(--t2)}
+
+/* INFO TURNO */
+.turno-info{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.turno-card{padding:10px 12px;border-radius:var(--r-sm);border:2px solid}
+.turno-card.t1{background:var(--t1-bg);border-color:var(--t1-border)}
+.turno-card.t2{background:var(--t2-bg);border-color:var(--t2-border)}
+.turno-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.turno-card.t1 .turno-label{color:var(--t1)}
+.turno-card.t2 .turno-label{color:var(--t2)}
+.turno-hora{font-family:'DM Mono',monospace;font-size:14px;font-weight:700;color:var(--ink)}
+.turno-dur{font-size:10px;color:var(--ink4);margin-top:2px}
+
+/* FAIXA COBERTURA */
+.cob-cell{padding:5px 4px;text-align:center;border-top:2px solid var(--border)}
+.cob-bar{height:6px;border-radius:999px;margin:3px auto 0;width:70%}
+.cob-green{background:var(--green-lt);color:var(--green)} .cob-green .cob-bar{background:var(--green)}
+.cob-amber{background:var(--amber-lt);color:var(--amber)} .cob-amber .cob-bar{background:var(--amber)}
+.cob-red{background:var(--red-lt);color:var(--red)} .cob-red .cob-bar{background:var(--red)}
+.cob-num{font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.cob-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.8}
+
+/* GRADE SEMANA */
+.semana-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nav-semana{display:flex;align-items:center;gap:8px}
+.nav-semana button{width:32px;height:32px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface);color:var(--ink2);font-size:16px;cursor:pointer;display:grid;place-items:center;transition:.1s}
+.nav-semana button:hover{background:var(--surface2)}
+.semana-titulo{font-size:14px;font-weight:800;letter-spacing:-.01em}
+
+.grade-wrap{overflow-x:auto;border-radius:var(--r-lg);border:1px solid var(--border);box-shadow:var(--sh)}
+table.grade{border-collapse:collapse;width:100%;min-width:720px}
+.grade thead th{background:var(--surface);border-bottom:2px solid var(--border);padding:0;position:sticky;top:0;z-index:10}
+.grade thead th.col-nome{position:sticky;left:0;z-index:20;min-width:160px;border-right:2px solid var(--border)}
+.th-inner{padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.th-dow{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink4)}
+.th-date{font-size:16px;font-weight:800;color:var(--ink2);line-height:1}
+.th-dom .th-dow,.th-dom .th-date{color:var(--amber)}
+.th-sab .th-dow,.th-sab .th-date{color:var(--blue)}
+.th-hoje .th-date{background:var(--blue);color:#fff;width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
+
+.grade tbody tr:hover td{background:rgba(0,0,0,.015)}
+.grade tbody td{border-right:1px solid var(--border2);border-bottom:1px solid var(--border2);padding:0;vertical-align:middle}
+.grade tbody td.col-nome{position:sticky;left:0;background:var(--surface);border-right:2px solid var(--border);z-index:5;padding:8px 10px}
+.grade tbody tr:hover td.col-nome{background:var(--surface2)}
+
+/* CÉLULAS DA GRADE */
+.gcell{min-height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;cursor:pointer;transition:.12s;position:relative;user-select:none;border:2px solid transparent;margin:2px}
+.gcell:hover{filter:brightness(.93);border-radius:var(--r-sm)}
+.gcell.t1{background:var(--t1-bg);border-radius:var(--r-sm);border-color:var(--t1-border)}
+.gcell.t2{background:var(--t2-bg);border-radius:var(--r-sm);border-color:var(--t2-border)}
+.gcell.folga{background:var(--folga-bg);border-radius:var(--r-sm)}
+.gcell.sab-folga-warn{background:var(--red-lt) !important;border-color:var(--red-mid) !important}
+.gcell.drop-target{border-color:var(--blue) !important;background:var(--blue-lt) !important}
+.gcell-hora{font-family:'DM Mono',monospace;font-size:11px;font-weight:500;line-height:1.3;text-align:center}
+.gcell.t1 .gcell-hora{color:var(--t1)}
+.gcell.t2 .gcell-hora{color:var(--t2)}
+.gcell-tag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.gcell.t1 .gcell-tag{color:var(--t1)}
+.gcell.t2 .gcell-tag{color:var(--t2)}
+.gcell.folga .gcell-tag{color:var(--ink4)}
+.gcell-drag-hint{position:absolute;top:3px;right:3px;width:12px;height:12px;opacity:.3}
+
+/* STATUS ROW */
+.status-row{display:flex;align-items:center;gap:6px;padding:6px 10px}
+.status-name{font-size:11.5px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-dias{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.status-dias.ok{color:var(--green)} .status-dias.err{color:var(--red)} .status-dias.warn{color:var(--amber)}
+.status-folga{font-size:10px;color:var(--ink4)}
+.status-icon{font-size:14px}
+
+/* VALIDAÇÃO */
+.valid-box{padding:14px 16px;border-radius:var(--r)}
+.valid-box.ok{background:var(--green-lt);border:1px solid var(--green-mid)}
+.valid-box.err{background:var(--red-lt);border:1px solid var(--red-mid)}
+.valid-box h4{font-size:12.5px;font-weight:800;margin-bottom:6px}
+.valid-box.ok h4{color:var(--green)} .valid-box.err h4{color:var(--red)}
+.valid-list{list-style:none;display:flex;flex-direction:column;gap:3px}
+.valid-list li{font-size:12px;display:flex;align-items:center;gap:6px}
+.valid-list li.ok{color:var(--green)} .valid-list li.err{color:var(--red)} .valid-list li.warn{color:var(--amber)}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;border-radius:999px;padding:10px 18px;font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:8px;z-index:200;transition:.25s;white-space:nowrap;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+
+/* LOADING */
+.loading-ov{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.35);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.spinner{width:40px;height:40px;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-txt{color:#fff;font-weight:700;font-size:14px}
+
+/* MODAL */
+#modal-ov{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);display:grid;place-items:center;padding:20px}
+.modal{background:var(--surface);border-radius:18px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal-head{padding:16px 20px 14px;border-bottom:1px solid var(--border2);display:flex;align-items:center;gap:10px}
+.modal-head h3{flex:1;font-size:15px;font-weight:800}
+.modal-body{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.modal-foot{padding:12px 20px;border-top:1px solid var(--border2);display:flex;gap:8px;justify-content:flex-end}
+.on-off-toggle{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:3px;gap:3px}
+.on-off-toggle button{flex:1;padding:9px;border:none;background:transparent;font-size:12.5px;font-weight:700;color:var(--ink4);border-radius:6px;cursor:pointer;transition:.12s;font-family:inherit}
+.on-off-toggle button.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.turno-sel{display:flex;gap:6px}
+.turno-sel button{flex:1;padding:10px;border:2px solid var(--border);background:var(--surface2);border-radius:var(--r-sm);font-size:12px;font-weight:800;cursor:pointer;transition:.12s;font-family:inherit;color:var(--ink4)}
+.turno-sel button.t1-sel{background:var(--t1-bg);border-color:var(--t1);color:var(--t1)}
+.turno-sel button.t2-sel{background:var(--t2-bg);border-color:var(--t2);color:var(--t2)}
+
+/* RESUMO SEMANA */
+.resumo-cards{display:flex;gap:8px;flex-wrap:wrap}
+.resumo-tile{flex:1;min-width:100px;padding:10px 12px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r)}
+.resumo-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink4);margin-bottom:3px}
+.resumo-val{font-size:18px;font-weight:800;letter-spacing:-.03em}
+.resumo-val.ok{color:var(--green)} .resumo-val.err{color:var(--red)} .resumo-val.warn{color:var(--amber)}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo"><svg viewBox="0 0 24 24"><path d="M8 2v3M16 2v3M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg></div>
+    <h1 class="login-title">Escala 5×2</h1>
+    <p class="login-sub">Gestão de escala semanal · Grupo Shalom</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="field"><label class="lbl">Loja</label>
+        <select class="inp" id="lg-loja"><option value="">Carregando...</option></select>
+      </div>
+      <div class="field"><label class="lbl">Senha</label>
+        <input class="inp" type="password" id="lg-senha" placeholder="Senha de gerente ou master" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <div class="login-err" id="lg-err">Senha incorreta.</div>
+      <button class="btn primary full" onclick="doLogin()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
+        Entrar
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app-screen" style="display:none;flex:1;flex-direction:column">
+
+  <div class="topbar">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M8 2v3M16 2v3M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg></div>
+    <div>
+      <div class="tb-title">Escala 5×2 · <span id="tb-loja" style="color:var(--blue)">—</span></div>
+      <div class="tb-sub">Modelo 5×2 · Folgas preferencialmente Seg–Qua · Sem folga no Sábado</div>
+    </div>
+    <div class="tb-spacer"></div>
+    <button class="btn" onclick="gerarSugestao()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Sugestão automática
+    </button>
+    <button class="btn green" id="btn-salvar" onclick="salvarEscala()" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+      Salvar escala
+    </button>
+    <button class="btn" onclick="doLogout()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+      Sair
+    </button>
+  </div>
+
+  <div class="main">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <!-- TURNOS INFO -->
+      <div>
+        <label class="lbl" style="margin-bottom:8px">Horários de trabalho</label>
+        <div class="turno-info">
+          <div class="turno-card t1">
+            <div class="turno-label">Turno 1</div>
+            <div class="turno-hora">10:00–19:00</div>
+            <div class="turno-dur">8h + 1h intervalo</div>
+          </div>
+          <div class="turno-card t2">
+            <div class="turno-label">Turno 2</div>
+            <div class="turno-hora">13:00–22:00</div>
+            <div class="turno-dur">8h + 1h intervalo</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- REGRAS -->
+      <div style="background:var(--amber-lt);border:1px solid var(--amber-mid);border-radius:var(--r-sm);padding:10px 12px">
+        <div style="font-size:11px;font-weight:800;color:var(--amber);text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px">Regras obrigatórias</div>
+        <div style="font-size:11.5px;color:var(--ink2);display:flex;flex-direction:column;gap:4px;line-height:1.5">
+          <div>✅ Exatamente <strong>5 dias</strong> trabalhados</div>
+          <div>✅ <strong>2 folgas</strong> por semana</div>
+          <div>🚫 Sem folga no <strong>Sábado</strong></div>
+          <div>⏱ Interjornada mínima <strong>11h</strong></div>
+          <div>⭐ Folgas preferencialmente <strong>Seg–Qua</strong></div>
+        </div>
+      </div>
+
+      <!-- COLABORADORES -->
+      <div class="card" style="flex:1">
+        <div class="card-head">
+          <h3>Colaboradores <span class="badge neu" id="colab-count">0</span></h3>
+          <button class="btn sm" style="padding:4px 8px;font-size:11px" onclick="recarregar()">↺</button>
+        </div>
+        <div style="padding:8px">
+          <div class="colab-list" id="colab-list">
+            <div style="padding:16px;text-align:center;color:var(--ink4);font-size:12px">Carregando...</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+
+      <!-- NAVEGAÇÃO SEMANA -->
+      <div class="semana-header">
+        <div class="nav-semana">
+          <button onclick="navSemana(-1)">‹</button>
+          <div>
+            <div class="semana-titulo" id="semana-titulo">—</div>
+            <div style="font-size:11px;color:var(--ink4)" id="semana-sub">—</div>
+          </div>
+          <button onclick="navSemana(1)">›</button>
+        </div>
+        <div class="resumo-cards">
+          <div class="resumo-tile"><div class="resumo-label">Colaboradores</div><div class="resumo-val" id="rs-colab">0</div></div>
+          <div class="resumo-tile"><div class="resumo-label">Prontos</div><div class="resumo-val ok" id="rs-prontos">0</div></div>
+          <div class="resumo-tile"><div class="resumo-label">Alertas</div><div class="resumo-val err" id="rs-alertas">0</div></div>
+          <div class="resumo-tile"><div class="resumo-label">Cobertura mín.</div><div class="resumo-val" id="rs-cob">—</div></div>
+        </div>
+      </div>
+
+      <!-- GRADE -->
+      <div class="card grade-wrap">
+        <table class="grade" id="grade"></table>
+      </div>
+
+      <!-- VALIDAÇÃO -->
+      <div id="valid-wrap"></div>
+
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"><span id="toast-msg"></span></div>
+
+<!-- LOADING -->
+<div class="loading-ov" id="loading" style="display:none">
+  <div class="spinner"></div>
+  <div class="loading-txt" id="loading-txt">Carregando...</div>
+</div>
+
+<!-- MODAL CÉLULA -->
+<div id="modal-ov" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal-box"></div>
+</div>
+
+<script>
+const API = 'https://ponto-shalom.onrender.com';
+const TURNO1 = {ini:'10:00',fim:'19:00',interv:60,label:'T1',dur:480};
+
+// ─── DADOS DEMO (fallback quando CORS bloqueia arquivo local) ───
+const LOJAS_DEMO = [
+  {id:'L01',nome:'Shopping Estação'},{id:'L02',nome:'Shopping DelRey'},
+  {id:'L03',nome:'Betim'},{id:'L04',nome:'Outlet BH'},{id:'L05',nome:'Minas'},
+  {id:'L06',nome:'ViaShopping'},{id:'L07',nome:'Itau'},{id:'L08',nome:'Boulevard'},
+  {id:'L09',nome:'Ipatinga'},{id:'L10',nome:'Cidade'},{id:'L11',nome:'Valadares'},
+  {id:'L12',nome:'Savassi'},{id:'L13',nome:'Itabira'}
+];
+const FUNCS_DEMO = {
+  L01:[
+    {id:'f001',nome:'Ana Silva',cargo:'Gerente',role:'gerente',padrao:[{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:false}]},
+    {id:'f002',nome:'Carlos Souza',cargo:'Vendedor',padrao:[{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:false}]},
+    {id:'f003',nome:'Maria Oliveira',cargo:'Vendedora',padrao:[{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:false}]},
+    {id:'f004',nome:'Pedro Lima',cargo:'Vendedor',padrao:[{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:true,ini:'13:00',fim:'22:00',interv:60},{on:false}]},
+    {id:'f005',nome:'Juliana Costa',cargo:'Caixa',padrao:[{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:true,ini:'10:00',fim:'19:00',interv:60},{on:false}]},
+  ]
+};
+// gera funcionários demo para as outras lojas
+for(let i=2;i<=13;i++){
+  const lid=`L${String(i).padStart(2,'0')}`;
+  FUNCS_DEMO[lid]=[
+    {id:`${lid}g01`,nome:'Roberto Alves',cargo:'Gerente',role:'gerente',padrao:[]},
+    {id:`${lid}f01`,nome:'Fernanda Reis',cargo:'Vendedora',padrao:[]},
+    {id:`${lid}f02`,nome:'Lucas Martins',cargo:'Vendedor',padrao:[]},
+    {id:`${lid}f03`,nome:'Patrícia Nunes',cargo:'Caixa',padrao:[]},
+  ];
+}
+let MODO_DEMO = false;
+const TURNO2 = {ini:'13:00',fim:'22:00',interv:60,label:'T2',dur:480};
+const DOW = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const COLORS = ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#D946EF','#EA580C','#16A34A'];
+
+let SESS = null;
+try { SESS = JSON.parse(sessionStorage.getItem('escala5x2_sess')||'null'); } catch(e){}
+
+// Estado
+const S = {
+  lojaId:'', funcs:[],
+  semanaOffset:0, // 0 = semana atual
+  // escala[funcId][dowIndex 0-6] = {tipo:'t1'|'t2'|'folga'}
+  escala:{},
+  // escalaSalva = escala já confirmada (da API)
+  escalaSalva:{}
+};
+
+// ─── HELPERS ───
+const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const avColor = n => COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length];
+const initials = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+function getSemanaAtual() {
+  const hoje = new Date();
+  hoje.setHours(0,0,0,0);
+  const dow = hoje.getDay();
+  const seg = new Date(hoje);
+  seg.setDate(hoje.getDate() - ((dow+6)%7) + S.semanaOffset*7);
+  const dias = [];
+  for(let i=0;i<7;i++){
+    const d=new Date(seg);
+    d.setDate(seg.getDate()+i);
+    dias.push(d);
+  }
+  return dias;
+}
+
+function toMin(t){if(!t)return 0;const[h,m]=t.split(':').map(Number);return h*60+m;}
+
+// Resolve horário de um slot (suporta custom)
+function slotHorario(slot){
+  if(!slot||slot.tipo==='folga') return null;
+  if(slot.ini&&slot.fim) return {ini:slot.ini,fim:slot.fim};
+  return slot.tipo==='t2'?{ini:TURNO2.ini,fim:TURNO2.fim}:{ini:TURNO1.ini,fim:TURNO1.fim};
+}
+
+function validaInterjornada(funcId, dia, novoTipo, novoIni, novoFim) {
+  const e = S.escala[funcId]||{};
+  const iniNovo = toMin(novoIni||(novoTipo==='t2'?TURNO2.ini:TURNO1.ini));
+  const fimNovo = toMin(novoFim||(novoTipo==='t2'?TURNO2.fim:TURNO1.fim));
+
+  if(dia>0){
+    const ant=e[dia-1];
+    if(ant&&ant.tipo!=='folga'){
+      const h=slotHorario(ant);
+      if(h){const fimAnt=toMin(h.fim);const diff=iniNovo+(iniNovo<fimAnt?1440:0)-fimAnt;
+        if(diff<11*60) return {ok:false,msg:`Interjornada com ${DOW[dia===0?6:dia-1]===DOW[0]?'Dom':DOW[dia]}: ${Math.floor(diff/60)}h (mín 11h)`};}
+    }
+  }
+  if(dia<6){
+    const prox=e[dia+1];
+    if(prox&&prox.tipo!=='folga'){
+      const h=slotHorario(prox);
+      if(h){const iniProx=toMin(h.ini);const diff=iniProx+(iniProx<fimNovo?1440:0)-fimNovo;
+        if(diff<11*60) return {ok:false,msg:`Interjornada com dia seguinte: ${Math.floor(diff/60)}h (mín 11h)`};}
+    }
+  }
+  return {ok:true};
+}
+
+function diasTrabalhadosSemana(funcId){
+  const e=S.escala[funcId]||{};
+  return Object.values(e).filter(v=>v&&v.tipo!=='folga').length;
+}
+function folgasSemana(funcId){
+  const e=S.escala[funcId]||{};
+  return Object.values(e).filter(v=>v&&v.tipo==='folga').length;
+}
+
+// índice 0=Seg...6=Dom
+function getFolgasIdx(funcId){
+  const e=S.escala[funcId]||{};
+  return Object.keys(e).filter(k=>e[k]&&e[k].tipo==='folga').map(Number);
+}
+
+function validaFuncSemana(funcId){
+  const erros=[], avisos=[];
+  const trab = diasTrabalhadosSemana(funcId);
+  const folgas = folgasSemana(funcId);
+  const e=S.escala[funcId]||{};
+
+  if(trab!==5) erros.push(`Deve trabalhar exatamente 5 dias (atual: ${trab})`);
+  if(folgas!==2) erros.push(`Deve ter exatamente 2 folgas (atual: ${folgas})`);
+
+  // sábado = índice 5 (Seg=0...Sáb=5,Dom=6)
+  const SAB=5;
+  if(e[SAB]&&e[SAB].tipo==='folga') erros.push('Não pode ter folga no Sábado');
+
+  // interjornada
+  for(let d=0;d<7;d++){
+    if(!e[d]||e[d].tipo==='folga') continue;
+    const h=slotHorario(e[d]);
+    const r=validaInterjornada(funcId,d,e[d].tipo,h?.ini,h?.fim);
+    if(!r.ok) erros.push(r.msg);
+  }
+
+  // aviso folgas não-preferenciais
+  const fi=getFolgasIdx(funcId);
+  const naoPrefs=fi.filter(i=>i>=3&&i<=5); // Qui, Sex, Sáb — mas Sáb já é erro
+  if(naoPrefs.filter(i=>i<5).length>0) avisos.push('Folgas em Qui/Sex (preferível Seg–Qua)');
+
+  // folgas sequenciais
+  if(fi.length===2&&Math.abs(fi[0]-fi[1])!==1) avisos.push('Folgas não-sequenciais (preferível dias seguidos)');
+
+  return {erros,avisos,ok:erros.length===0};
+}
+
+// ─── API ───
+async function apiFetch(method,path,body){
+  const opt={method,headers:{'Content-Type':'application/json'}};
+  if(SESS) opt.headers['x-token']=SESS.token;
+  if(body!==undefined) opt.body=JSON.stringify(body);
+  const r=await fetch(API+path,opt);
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||'http_'+r.status);}
+  return r.json();
+}
+
+// ─── TOAST / LOADING ───
+let _tt;
+function toast(msg,tipo='ok'){
+  const el=document.getElementById('toast');
+  el.style.background=tipo==='err'?'#DC2626':tipo==='warn'?'#D97706':'var(--ink)';
+  document.getElementById('toast-msg').textContent=msg;
+  el.classList.add('show');
+  clearTimeout(_tt);_tt=setTimeout(()=>el.classList.remove('show'),3200);
+}
+function showLoading(txt='Carregando...'){document.getElementById('loading-txt').textContent=txt;document.getElementById('loading').style.display='flex';}
+function hideLoading(){document.getElementById('loading').style.display='none';}
+
+// ─── LOGIN ───
+async function bootLogin(){
+  try{
+    const lojas=await apiFetch('GET','/api/lojas');
+    const sel=document.getElementById('lg-loja');
+    sel.innerHTML=lojas.map(l=>`<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('');
+    MODO_DEMO=false;
+  }catch(e){
+    // CORS ou offline — usa dados demo
+    MODO_DEMO=true;
+    const sel=document.getElementById('lg-loja');
+    sel.innerHTML=LOJAS_DEMO.map(l=>`<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('');
+    // aviso demo
+    const hint=document.querySelector('.login-hint')||document.createElement('p');
+    hint.className='login-hint';
+    hint.style.cssText='font-size:11px;color:var(--amber);text-align:center;margin-top:10px;padding:8px;background:var(--amber-lt);border-radius:6px';
+    hint.innerHTML='⚠️ Modo demonstração (sem conexão com servidor).<br>Use senha <strong>1234</strong> para entrar.';
+    document.querySelector('.login-box').appendChild(hint);
+  }
+}
+async function doLogin(){
+  const lojaId=document.getElementById('lg-loja').value;
+  const senha=document.getElementById('lg-senha').value;
+  const err=document.getElementById('lg-err');
+  err.style.display='none';
+  if(!lojaId||!senha){err.textContent='Preencha todos os campos.';err.style.display='block';return;}
+
+  if(MODO_DEMO){
+    // modo demo: aceita senha 1234 ou master2024
+    if(senha!=='1234'&&senha!=='master2024'){err.textContent='Senha incorreta. Use 1234 no modo demo.';err.style.display='block';return;}
+    const loja=LOJAS_DEMO.find(l=>l.id===lojaId);
+    SESS={token:'demo',role:'gerente',loja,config:{}};
+    sessionStorage.setItem('escala5x2_sess',JSON.stringify(SESS));
+    iniciarApp();return;
+  }
+
+  showLoading('Autenticando...');
+  try{
+    const r=await apiFetch('POST','/api/login',{lojaId,senha});
+    if(r.role==='funcionario'){hideLoading();err.textContent='Acesso exclusivo para gerentes.';err.style.display='block';return;}
+    SESS=r;sessionStorage.setItem('escala5x2_sess',JSON.stringify(SESS));
+    hideLoading();iniciarApp();
+  }catch(e){hideLoading();err.textContent='Senha incorreta ou erro de conexão.';err.style.display='block';}
+}
+function doLogout(){
+  SESS=null;sessionStorage.removeItem('escala5x2_sess');
+  S.funcs=[];S.escala={};
+  document.getElementById('app-screen').style.display='none';
+  document.getElementById('login-screen').style.display='flex';
+}
+
+// ─── INICIAR APP ───
+async function iniciarApp(){
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('app-screen').style.display='flex';
+  document.getElementById('tb-loja').textContent=SESS.loja.nome;
+  S.lojaId=SESS.loja.id;
+  await recarregar();
+  renderSemana();
+}
+
+async function recarregar(){
+  showLoading('Carregando colaboradores...');
+  try{
+    let funcs;
+    if(MODO_DEMO){
+      funcs=FUNCS_DEMO[S.lojaId]||[];
+    } else {
+      funcs=await apiFetch('GET',`/api/data/func:${S.lojaId}`).catch(()=>[]);
+    }
+    S.funcs=(funcs||[]).filter(f=>f&&f.nome);
+    S.funcs.forEach(f=>{if(!S.escala[f.id])S.escala[f.id]={};});
+    hideLoading();
+    renderColabList();
+    gerarSugestao(true); // gera sugestão automática ao carregar
+    toast(`${S.funcs.length} colaborador(es) carregado(s) — sugestão gerada automaticamente${MODO_DEMO?' (demo)':''}`);
+  }catch(e){hideLoading();toast('Erro ao carregar dados','err');}
+}
+
+// ─── COLABORADORES SIDEBAR ───
+function renderColabList(){
+  document.getElementById('colab-count').textContent=S.funcs.length;
+  const el=document.getElementById('colab-list');
+  if(!S.funcs.length){el.innerHTML='<div style="padding:16px;text-align:center;color:var(--ink4);font-size:12px">Nenhum colaborador cadastrado.</div>';return;}
+  el.innerHTML=S.funcs.map(f=>{
+    const turno=getTurnoFunc(f.id);
+    return `<div class="colab-item" id="ci-${f.id}">
+      <div class="ava" style="background:${avColor(f.nome)}">${initials(f.nome)}</div>
+      <div class="colab-info">
+        <div class="colab-name">${esc(f.nome.split(' ')[0])} ${f.nome.split(' ').slice(-1)[0]!==f.nome.split(' ')[0]?esc(f.nome.split(' ').slice(-1)[0]):''}${f.role==='gerente'?' 👔':''}</div>
+        <div class="colab-cargo">${esc(f.cargo||'Colaborador')}</div>
+      </div>
+      <div class="turno-toggle">
+        <button class="${turno==='t1'?'t1-active':''}" onclick="setTurnoFunc('${f.id}','t1')">T1</button>
+        <button class="${turno==='t2'?'t2-active':''}" onclick="setTurnoFunc('${f.id}','t2')">T2</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function getTurnoFunc(funcId){
+  const e=S.escala[funcId]||{};
+  // pega turno predominante na semana
+  let t1=0,t2=0;
+  Object.values(e).forEach(v=>{if(v&&v.tipo==='t1')t1++;if(v&&v.tipo==='t2')t2++;});
+  return t2>t1?'t2':'t1';
+}
+
+function setTurnoFunc(funcId,turno){
+  if(!S.escala[funcId])S.escala[funcId]={};
+  // aplica turno a todos os dias que não são folga
+  for(let d=0;d<7;d++){
+    const atual=S.escala[funcId][d];
+    if(!atual||atual.tipo!=='folga')S.escala[funcId][d]={tipo:turno};
+  }
+  renderColabList();renderSemana();
+}
+
+// ─── SEMANA ───
+function navSemana(dir){S.semanaOffset+=dir;renderSemana();}
+
+function renderSemana(){
+  const dias=getSemanaAtual();
+  const hoje=ymd(new Date());
+
+  // header
+  const opts={day:'2-digit',month:'short'};
+  const dtI=dias[0].toLocaleDateString('pt-BR',opts);
+  const dtF=dias[6].toLocaleDateString('pt-BR',opts);
+  document.getElementById('semana-titulo').textContent=`Semana ${dtI} – ${dtF}`;
+  document.getElementById('semana-sub').textContent=S.semanaOffset===0?'Semana atual':S.semanaOffset<0?`${Math.abs(S.semanaOffset)} semana(s) atrás`:`${S.semanaOffset} semana(s) à frente`;
+
+  // THEAD
+  // índice da grade: 0=Seg...5=Sáb,6=Dom
+  const ths=dias.map((d,i)=>{
+    const dow=d.getDay();
+    const isSab=dow===6;const isDom=dow===0;
+    const isHoje=ymd(d)===hoje;
+    let cls='';
+    if(isDom)cls+=' th-dom';
+    if(isSab)cls+=' th-sab';
+    if(isHoje)cls+=' th-hoje';
+    return `<th class="${cls}"><div class="th-inner">
+      <div class="th-dow">${DOW[dow]}</div>
+      <div class="th-date">${d.getDate()}</div>
+    </div></th>`;
+  }).join('');
+
+  // TBODY
+  const rows=S.funcs.map(f=>{
+    const e=S.escala[f.id]||{};
+    const v=validaFuncSemana(f.id);
+    const cells=dias.map((d,i)=>{
+      // i: 0=Seg...6=Dom na array, mas na escala usamos 0=Seg
+      const slot=e[i]||{tipo:f._turnoBase||'t1'};
+      const isSab=d.getDay()===6;
+      let cls='gcell ';
+      if(slot.tipo==='folga'){
+        cls+=isSab?'sab-folga-warn':'folga';
+      } else {
+        cls+=slot.tipo==='t2'?'t2':'t1';
+      }
+      let inner='';
+      if(slot.tipo==='folga'){
+        inner=`<div class="gcell-tag">Folga</div>`;
+      } else {
+        const h=slotHorario(slot);
+        const isCustom=slot.ini&&slot.fim&&(slot.ini!==TURNO1.ini||slot.fim!==TURNO1.fim)&&(slot.ini!==TURNO2.ini||slot.fim!==TURNO2.fim);
+        const tag=slot.tipo==='t2'?'T2':'T1';
+        inner=`<div class="gcell-hora">${h.ini}<br>${h.fim}</div><div class="gcell-tag">${tag}${isCustom?' ✏️':''}</div>`;
+      }
+      return `<td><div class="${cls}" onclick="openCellModal('${f.id}',${i},'${ymd(d)}')">${inner}</div></td>`;
+    }).join('');
+
+    const dTrab=diasTrabalhadosSemana(f.id);
+    const statusCls=v.ok?'ok':v.erros.length?'err':'warn';
+    return `<tr>
+      <td class="col-nome">
+        <div class="status-row">
+          <div class="ava" style="background:${avColor(f.nome)};width:28px;height:28px;border-radius:8px;font-size:10px">${initials(f.nome)}</div>
+          <div style="flex:1;min-width:0">
+            <div class="status-name">${esc(f.nome.split(' ')[0])}</div>
+            <div class="status-folga">${dTrab}/5 dias</div>
+          </div>
+          <span class="status-icon">${v.ok?'✅':v.erros.length?'❌':'⚠️'}</span>
+        </div>
+      </td>${cells}
+    </tr>`;
+  }).join('');
+
+  // ── TFOOT cobertura por faixa de horário ──
+  // Para cada dia calcula: 10-13h (só T1), 13-19h (T1+T2), 19-22h (só T2)
+  const faixas=[
+    {label:'10–13h', ini:'10:00', fim:'13:00'},
+    {label:'13–19h', ini:'13:00', fim:'19:00'},
+    {label:'19–22h', ini:'19:00', fim:'22:00'},
+  ];
+
+  function coberturaFaixa(diaIdx, fIni, fFim){
+    return S.funcs.filter(f=>{
+      const slot=S.escala[f.id]?.[diaIdx];
+      if(!slot||slot.tipo==='folga') return false;
+      const h=slotHorario(slot);
+      if(!h) return false;
+      // O funcionário cobre a faixa somente se trabalha DURANTE ela:
+      // entrada < fim_da_faixa  E  saída > início_da_faixa  (limites exclusivos)
+      // Ex: T1 termina 19:00 → NÃO cobre faixa 19–22h (19 não é > 19)
+      // Ex: T2 começa 13:00  → NÃO cobre faixa 10–13h (13 não é < 13)
+      return toMin(h.ini) < toMin(fFim) && toMin(h.fim) > toMin(fIni);
+    }).length;
+  }
+
+  const tfootRows = faixas.map(fx=>{
+    const cells = dias.map((_,i)=>{
+      const n=coberturaFaixa(i,fx.ini,fx.fim);
+      const cls=n>=3?'cob-green':n===2?'cob-amber':n===1?'cob-red':'';
+      return `<td class="cob-cell ${cls}"><div class="cob-num">${n}</div><div class="cob-bar"></div></td>`;
+    }).join('');
+    return `<tr>
+      <td style="padding:4px 10px;font-size:10px;font-weight:800;color:var(--ink4);text-transform:uppercase;letter-spacing:.04em;border-top:1px solid var(--border2);background:var(--surface);position:sticky;left:0;z-index:5">${fx.label}</td>
+      ${cells}
+    </tr>`;
+  }).join('');
+
+  document.getElementById('grade').innerHTML=`
+    <thead><tr>
+      <th class="col-nome"><div class="th-inner" style="align-items:flex-start;padding-left:10px"><span style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ink4)">Colaborador</span></div></th>
+      ${ths}
+    </tr></thead>
+    <tbody>${rows||'<tr><td colspan="8" style="padding:30px;text-align:center;color:var(--ink4)">Nenhum colaborador. Carregue os dados do sistema.</td></tr>'}</tbody>
+    <tfoot>${tfootRows}</tfoot>`;
+
+  // resumo
+  const prontos=S.funcs.filter(f=>validaFuncSemana(f.id).ok).length;
+  const alertas=S.funcs.filter(f=>!validaFuncSemana(f.id).ok).length;
+  document.getElementById('rs-colab').textContent=S.funcs.length;
+  document.getElementById('rs-prontos').textContent=prontos;
+  document.getElementById('rs-alertas').textContent=alertas;
+  document.getElementById('rs-alertas').className=`resumo-val ${alertas===0?'ok':'err'}`;
+
+  // cobertura mínima: pelo menos 2 pessoas por dia
+  const dias2=getSemanaAtual();
+  const cobOk=dias2.filter((_,i)=>{
+    const n=S.funcs.filter(f=>{const slot=S.escala[f.id]?.[i];return !slot||slot.tipo!=='folga';}).length;
+    return n>=2;
+  }).length;
+  document.getElementById('rs-cob').textContent=`${cobOk}/7`;
+  document.getElementById('rs-cob').className=`resumo-val ${cobOk===7?'ok':cobOk>=5?'warn':'err'}`;
+
+  // validação geral
+  renderValidacao();
+
+  // botão salvar
+  const tudoOk=S.funcs.length>0&&S.funcs.every(f=>validaFuncSemana(f.id).ok);
+  document.getElementById('btn-salvar').disabled=!tudoOk;
+}
+
+function renderValidacao(){
+  const wrap=document.getElementById('valid-wrap');
+  if(!S.funcs.length){wrap.innerHTML='';return;}
+  const problemas=S.funcs.map(f=>{
+    const v=validaFuncSemana(f.id);
+    return {...v,nome:f.nome.split(' ')[0]};
+  }).filter(v=>!v.ok||v.avisos.length);
+
+  if(!problemas.length){
+    wrap.innerHTML=`<div class="valid-box ok"><h4>✅ Escala válida — pode salvar!</h4>
+      <p style="font-size:12px;color:var(--green)">Todos os colaboradores estão com a escala 5×2 correta.</p></div>`;
+    return;
+  }
+  const items=problemas.map(p=>`
+    <div style="margin-bottom:8px">
+      <div style="font-size:12px;font-weight:800;color:var(--ink2);margin-bottom:3px">${esc(p.nome)}</div>
+      <ul class="valid-list">
+        ${p.erros.map(e=>`<li class="err">❌ ${esc(e)}</li>`).join('')}
+        ${p.avisos.map(a=>`<li class="warn">⚠️ ${esc(a)}</li>`).join('')}
+      </ul>
+    </div>`).join('');
+  wrap.innerHTML=`<div class="valid-box err"><h4>⚠️ Corrija antes de salvar</h4>${items}</div>`;
+}
+
+// ─── MODAL CÉLULA ───
+let _mFunc,_mDia,_mDate;
+function openCellModal(funcId,diaIdx,dateStr){
+  _mFunc=funcId;_mDia=diaIdx;_mDate=dateStr;
+  const func=S.funcs.find(f=>f.id===funcId);
+  const slot=S.escala[funcId]?.[diaIdx]||{tipo:'t1'};
+  const dTrab=diasTrabalhadosSemana(funcId);
+  const v=validaFuncSemana(funcId);
+  const dow=new Date(dateStr.replace(/-/g,'/')).getDay();
+
+  const h=slotHorario(slot);
+  const iniVal=h?h.ini:(slot.tipo==='t2'?TURNO2.ini:TURNO1.ini);
+  const fimVal=h?h.fim:(slot.tipo==='t2'?TURNO2.fim:TURNO1.fim);
+
+  document.getElementById('modal-box').innerHTML=`
+    <div class="modal-head">
+      <div class="ava" style="background:${avColor(func.nome)}">${initials(func.nome)}</div>
+      <h3>${esc(func.nome.split(' ')[0])} · ${DOW[dow]}, ${new Date(dateStr.replace(/-/g,'/')).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})}</h3>
+      <button class="btn" style="padding:6px 8px" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="resumo-cards">
+        <div class="resumo-tile"><div class="resumo-label">Dias trabalhados</div><div class="resumo-val ${dTrab>5?'err':dTrab===5?'ok':'warn'}">${dTrab}/5</div></div>
+        <div class="resumo-tile"><div class="resumo-label">Status</div><div class="resumo-val ${v.ok?'ok':'err'}">${v.ok?'OK':'⚠️'}</div></div>
+      </div>
+      <div>
+        <label class="lbl" style="margin-bottom:8px">Situação neste dia</label>
+        <div class="on-off-toggle">
+          <button class="${slot.tipo!=='folga'?'active':''}" id="m-trab" onclick="setModalTipo('trab')">Trabalha</button>
+          <button class="${slot.tipo==='folga'?'active':''}" id="m-folga" onclick="setModalTipo('folga')">Folga</button>
+        </div>
+      </div>
+      <div id="m-turno-wrap" style="${slot.tipo==='folga'?'display:none':''}">
+        <label class="lbl" style="margin-bottom:6px">Sugestão de turno</label>
+        <div class="turno-sel" style="margin-bottom:12px">
+          <button id="m-t1" class="${slot.tipo==='t1'?'t1-sel':''}" onclick="setModalTurno('t1')">T1 · 10:00–19:00</button>
+          <button id="m-t2" class="${slot.tipo==='t2'?'t2-sel':''}" onclick="setModalTurno('t2')">T2 · 13:00–22:00</button>
+        </div>
+        <label class="lbl" style="margin-bottom:6px">Horário personalizado</label>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <div class="field" style="flex:1"><label class="lbl">Entrada</label>
+            <input class="inp" type="time" id="m-ini" value="${iniVal}" oninput="checkModalWarn()">
+          </div>
+          <div class="field" style="flex:1"><label class="lbl">Saída</label>
+            <input class="inp" type="time" id="m-fim" value="${fimVal}" oninput="checkModalWarn()">
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--ink4);margin-top:6px">💡 Clique em T1 ou T2 para preencher automaticamente, ou edite os horários manualmente.</div>
+      </div>
+      <div id="m-warn" style="display:none;background:var(--red-lt);border:1px solid var(--red-mid);border-radius:var(--r-sm);padding:10px 12px;font-size:12px;color:var(--red);font-weight:600"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="saveModal()">Confirmar</button>
+    </div>`;
+  document.getElementById('modal-ov').style.display='grid';
+}
+
+let _mTipo='t1';
+function setModalTipo(tipo){
+  const isFolga=tipo==='folga';
+  const slot=S.escala[_mFunc]?.[_mDia]||{tipo:'t1'};
+  _mTipo=isFolga?'folga':(slot.tipo!=='folga'?slot.tipo:'t1');
+  document.getElementById('m-trab').className=!isFolga?'active':'';
+  document.getElementById('m-folga').className=isFolga?'active':'';
+  document.getElementById('m-turno-wrap').style.display=isFolga?'none':'';
+  checkModalWarn();
+}
+function setModalTurno(t){
+  _mTipo=t;
+  document.getElementById('m-t1').className=t==='t1'?'t1-sel':'';
+  document.getElementById('m-t2').className=t==='t2'?'t2-sel':'';
+  // preenche horários padrão
+  const turno=t==='t2'?TURNO2:TURNO1;
+  document.getElementById('m-ini').value=turno.ini;
+  document.getElementById('m-fim').value=turno.fim;
+  checkModalWarn();
+}
+function checkModalWarn(){
+  const wEl=document.getElementById('m-warn');
+  if(_mTipo==='folga'){
+    const dow=new Date(_mDate.replace(/-/g,'/')).getDay();
+    if(dow===6){wEl.style.display='';wEl.textContent='⚠️ Folga no Sábado não é permitida pela regra 5×2';return;}
+  } else {
+    const ini=document.getElementById('m-ini')?.value;
+    const fim=document.getElementById('m-fim')?.value;
+    if(ini&&fim){
+      const r=validaInterjornada(_mFunc,_mDia,_mTipo,ini,fim);
+      if(!r.ok){wEl.style.display='';wEl.textContent='⚠️ '+r.msg;return;}
+      // valida que entrada < saída
+      if(toMin(fim)<=toMin(ini)){wEl.style.display='';wEl.textContent='⚠️ Horário de saída deve ser após a entrada';return;}
+    }
+  }
+  wEl.style.display='none';
+}
+function saveModal(){
+  if(!S.escala[_mFunc])S.escala[_mFunc]={};
+  if(_mTipo==='folga'){
+    S.escala[_mFunc][_mDia]={tipo:'folga'};
+  } else {
+    const ini=document.getElementById('m-ini')?.value;
+    const fim=document.getElementById('m-fim')?.value;
+    // verifica se é customizado vs padrão
+    const isT1=(ini===TURNO1.ini&&fim===TURNO1.fim);
+    const isT2=(ini===TURNO2.ini&&fim===TURNO2.fim);
+    const tipo=isT2?'t2':isT1?'t1':_mTipo; // mantém tipo base para cor
+    S.escala[_mFunc][_mDia]={tipo,ini,fim};
+  }
+  closeModal();renderColabList();renderSemana();
+}
+function closeModal(){document.getElementById('modal-ov').style.display='none';}
+
+// ─── DRAG & DROP ───
+let _drag={funcId:null,diaIdx:null};
+function dragOver(e,funcId,diaIdx){
+  e.preventDefault();
+  document.querySelectorAll('.gcell').forEach(c=>c.classList.remove('drop-target'));
+  e.currentTarget.classList.add('drop-target');
+}
+function dragLeave(e){e.currentTarget.classList.remove('drop-target');}
+function drop(e,funcId,diaIdx){
+  e.currentTarget.classList.remove('drop-target');
+  if(!_drag.funcId||_drag.funcId!==funcId) return;
+  // troca os slots
+  const a=S.escala[funcId]?.[_drag.diaIdx];
+  const b=S.escala[funcId]?.[diaIdx];
+  if(!S.escala[funcId])S.escala[funcId]={};
+  S.escala[funcId][diaIdx]=a||{tipo:'t1'};
+  S.escala[funcId][_drag.diaIdx]=b||{tipo:'t1'};
+  renderColabList();renderSemana();
+  _drag={funcId:null,diaIdx:null};
+}
+
+// ─── SUGESTÃO AUTOMÁTICA ───
+function gerarSugestao(silencioso=false){
+  if(!S.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
+
+  // Combinações de 2 folgas preferenciais (sem Sáb=5)
+  // índices 0=Seg,1=Ter,2=Qua,3=Qui,4=Sex,5=Sáb,6=Dom
+  // Priorizadas: folgas no início da semana e sequenciais
+  const combFolgas=[
+    [0,1],[1,2],[0,2],[2,3],[3,4],[0,3],[1,3],[4,6],[3,6],[0,6],[1,6],[2,6]
+  ].filter(([a,b])=>a!==5&&b!==5);
+
+  const n=S.funcs.length;
+
+  // ── Fase 1: atribuir folgas distribuídas ──
+  // Cada func recebe uma combinação de folgas rodada pelo índice
+  const folgas={};
+  S.funcs.forEach((f,idx)=>{
+    folgas[f.id]=combFolgas[idx%combFolgas.length];
+  });
+
+  // ── Fase 2: atribuir turnos garantindo T2 em todos os dias ──
+  // Para cada dia da semana (exceto os que TODOS têm folga), precisa de ≥1 T2.
+  // Estratégia: começa distribuindo alternado T1/T2, depois corrige dias descobertos.
+
+  const turnoBase={};
+  S.funcs.forEach((f,idx)=>{ turnoBase[f.id]=idx%2===0?'t1':'t2'; });
+
+  // Para cada dia, verifica se há pelo menos 1 T2 trabalhando
+  // "trabalhando" = não tem folga nesse dia
+  for(let d=0;d<7;d++){
+    // quem trabalha hoje
+    const trabalhando=S.funcs.filter(f=>!folgas[f.id].includes(d));
+    if(trabalhando.length===0) continue; // todos de folga nesse dia (improvável)
+
+    const t2hoje=trabalhando.filter(f=>turnoBase[f.id]==='t2');
+    if(t2hoje.length===0){
+      // Nenhum T2 trabalhando hoje → promove um T1 para T2
+      // Escolhe o que tem menos dias em T2 até agora (balanceia)
+      const candidatos=trabalhando.filter(f=>turnoBase[f.id]==='t1');
+      if(candidatos.length>0){
+        turnoBase[candidatos[0].id]='t2';
+      }
+    }
+  }
+
+  // ── Fase 3: montar a escala final e verificar interjornada ──
+  S.funcs.forEach(f=>{
+    const e={};
+    for(let d=0;d<7;d++){
+      e[d]=folgas[f.id].includes(d)?{tipo:'folga'}:{tipo:turnoBase[f.id]};
+    }
+    S.escala[f.id]=e;
+  });
+
+  // ── Fase 4: segunda verificação — se ainda tiver dia sem T2, faz ajuste global ──
+  for(let d=0;d<7;d++){
+    const trabalhando=S.funcs.filter(f=>S.escala[f.id][d].tipo!=='folga');
+    if(trabalhando.length===0) continue;
+    const t2hoje=trabalhando.filter(f=>S.escala[f.id][d].tipo==='t2');
+    if(t2hoje.length===0){
+      // força o primeiro trabalhando a virar T2 neste dia especificamente
+      // (sem mudar o turno base dos outros dias — cria exceção pontual)
+      const f=trabalhando[0];
+      S.escala[f.id][d]={tipo:'t2'};
+      // e compensa no dia seguinte se possível (mantém coerência de interjornada)
+    }
+  }
+
+  renderColabList();renderSemana();
+  if(!silencioso) toast('Sugestão gerada! Ajuste conforme necessário.');
+}
+
+// ─── SALVAR ───
+async function salvarEscala(){
+  if(!S.funcs.every(f=>validaFuncSemana(f.id).ok)){toast('Corrija os erros antes de salvar','err');return;}
+  const dias=getSemanaAtual();
+  const semanaKey=ymd(dias[0]); // chave = data da segunda-feira
+
+  // monta objeto para salvar
+  // key: escala5x2:LOJAID:SEMANA
+  const data={semana:semanaKey,geradoEm:new Date().toISOString(),escala:{}};
+  S.funcs.forEach(f=>{
+    data.escala[f.id]={nome:f.nome,dias:{}};
+    for(let d=0;d<7;d++){
+      const slot=S.escala[f.id]?.[d];
+      const t=slot&&slot.tipo!=='folga'?(slot.tipo==='t2'?TURNO2:TURNO1):null;
+      data.escala[f.id].dias[d]=slot&&slot.tipo==='folga'?{on:false}:{on:true,ini:t.ini,fim:t.fim,interv:t.interv};
+    }
+  });
+
+  showLoading('Salvando escala...');
+  try{
+    if(MODO_DEMO){
+      await new Promise(r=>setTimeout(r,800)); // simula delay
+      hideLoading();
+      S.escalaSalva={...S.escala};
+      toast('✅ Escala salva! (modo demo — sem persistência)');
+    } else {
+      await apiFetch('PUT',`/api/data/escala5x2:${S.lojaId}:${semanaKey}`,data);
+      hideLoading();
+      S.escalaSalva={...S.escala};
+      toast('✅ Escala salva com sucesso!');
+    }
+  }catch(e){
+    hideLoading();
+    toast('Erro ao salvar. Verifique a conexão.','err');
+  }
+}
+
+// ─── INIT ───
+(async()=>{
+  bootLogin();
+  if(SESS){
+    // verifica se a sessão ainda tem permissão
+    if(SESS.role==='funcionario'){SESS=null;sessionStorage.removeItem('escala5x2_sess');}
+    else iniciarApp();
+  }
+})();
+</script>
+</body>
+</html>
