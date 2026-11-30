@@ -1420,68 +1420,96 @@ function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
   const n = E5.funcs.length;
 
-  // Dias possíveis para folga: 0=Dom,1=Seg,2=Ter,3=Qua,4=Qui,5=Sex,6=Sab
-  // Sábado (6) NUNCA pode ser folga
-  // Cada dia deve ter pelo menos 1 pessoa trabalhando (nunca descoberto)
-  // Preferência: folgas em Seg(1), Ter(2), Qua(3)
+  // Regras:
+  // - Sábado (6): ninguém folga
+  // - Domingo (0): metade folga (alternado por índice)
+  // - Preferência de folga: Seg(1) > Ter(2) > Qua(3) > Qui(4) > Sex(5) > Dom(0)
+  // - Nunca deixar T1 ou T2 descoberto em nenhum dia
 
-  // Gera todos os pares de folga válidos (sem sábado)
-  const pares = [];
-  for(let a=0;a<7;a++) for(let b=a+1;b<7;b++) if(a!==6&&b!==6) pares.push([a,b]);
-
-  // Para cada funcionário, escolhe um par de folga garantindo que nenhum dia fique descoberto
-  const folgas = {}; // funcId -> [dia, dia]
-  const folgaCount = Array(7).fill(0); // quantas folgas por dia
-
-  E5.funcs.forEach((f, idx) => {
-    // Prioridade: pares que usam dias Seg/Ter/Qua primeiro, depois outros
-    const ordenados = [...pares].sort((a, b) => {
-      const prefA = a.filter(d=>d>=1&&d<=3).length;
-      const prefB = b.filter(d=>d>=1&&d<=3).length;
-      if(prefB !== prefA) return prefB - prefA;
-      // desempate: evita dias já muito cheios de folgas
-      return (folgaCount[a[0]]+folgaCount[a[1]]) - (folgaCount[b[0]]+folgaCount[b[1]]);
-    });
-
-    // Escolhe o par que não deixa nenhum dia sem ninguém
-    let escolhido = null;
-    for(const par of ordenados) {
-      // Verifica se ao aplicar esse par algum dia fica com menos de 2 pessoas
-      let valido = true;
-      for(let d=0;d<7;d++){
-        const jaPossuemFolga = E5.funcs.slice(0, idx).filter(ff => folgas[ff.id] && folgas[ff.id].includes(d)).length;
-        const totalFolgando = jaPossuemFolga + (par.includes(d) ? 1 : 0);
-        // nunca deixar mais que n-2 de folga (mínimo 2 trabalhando)
-        const minTrab = Math.min(2, n - 1);
-        if(totalFolgando > n - minTrab){ valido=false; break; }
-      }
-      if(valido){ escolhido=par; break; }
-    }
-    // fallback se não encontrou (muito poucos funcionários)
-    if(!escolhido) escolhido = pares[idx % pares.length];
-
-    folgas[f.id] = escolhido;
-    escolhido.forEach(d => folgaCount[d]++);
-  });
-
-  // Atribui turnos: alterna T1/T2, garantindo T2 em todo dia com gente
+  // 1. Turno base alternado
   const turnoBase = {};
-  E5.funcs.forEach((f, idx) => { turnoBase[f.id] = idx % 2 === 0 ? 't1' : 't2'; });
+  E5.funcs.forEach((f,idx) => { turnoBase[f.id] = idx%2===0?'t1':'t2'; });
+  // garante pelo menos 1 de cada
+  if(!E5.funcs.some(f=>turnoBase[f.id]==='t1')) turnoBase[E5.funcs[0].id]='t1';
+  if(n>1&&!E5.funcs.some(f=>turnoBase[f.id]==='t2')) turnoBase[E5.funcs[1].id]='t2';
 
-  // Garante que todo dia com trabalhadores tenha ao menos 1 T2
-  for(let d=0;d<7;d++){
-    const trabalhando = E5.funcs.filter(f => !folgas[f.id].includes(d));
-    if(!trabalhando.length) continue;
-    const temT2 = trabalhando.some(f => turnoBase[f.id]==='t2');
-    if(!temT2) turnoBase[trabalhando[0].id] = 't2';
+  // 2. Preferência de dias para folga (menor índice = mais preferido)
+  // Dom(0) só pode ser folga para metade dos funcs
+  const PREF = [1,2,3,4,5,0]; // Seg, Ter, Qua, Qui, Sex, Dom — Sab nunca
+
+  // 3. Atribui folgas
+  const folgas = {}; // funcId -> [dia, dia]
+  const folgasPorDia = Array(7).fill(0);
+
+  // Verifica se após atribuir par ao func, ainda existe pelo menos 1 T1 e 1 T2 em cada dia
+  function validaPar(funcId, par, folgasAte) {
+    const t1s = E5.funcs.filter(f=>turnoBase[f.id]==='t1');
+    const t2s = E5.funcs.filter(f=>turnoBase[f.id]==='t2');
+    const folgasTentativa = {...folgasAte, [funcId]: par};
+
+    for(let d=0;d<7;d++){
+      // Regra domingo: máximo metade pode folgar
+      const maxFolgaDom = Math.floor(n/2);
+      if(d===0){
+        const folgandoDom = Object.values(folgasTentativa).filter(p=>p.includes(0)).length;
+        if(folgandoDom > maxFolgaDom) return false;
+      }
+      // Nenhum T1 pode folgar se for o único T1
+      if(t1s.length===1 && par.includes(d)) return false;
+      // Nenhum T2 pode folgar se for o único T2
+      if(t2s.length===1 && par.includes(d) && turnoBase[funcId]==='t2') return false;
+      // Todos os T1 não podem folgar no mesmo dia
+      if(t1s.every(f=> f.id===funcId ? par.includes(d) : (folgasTentativa[f.id]||[]).includes(d))) return false;
+      // Todos os T2 não podem folgar no mesmo dia
+      if(t2s.every(f=> f.id===funcId ? par.includes(d) : (folgasTentativa[f.id]||[]).includes(d))) return false;
+    }
+    return true;
   }
 
-  // Aplica escala
+  // Gera pares válidos ordenados por preferência
+  function gerarPares(funcId, folgasAte) {
+    const candidatos = [];
+    for(let i=0;i<PREF.length;i++){
+      for(let j=i+1;j<PREF.length;j++){
+        const par = [PREF[i], PREF[j]];
+        if(validaPar(funcId, par, folgasAte)) candidatos.push(par);
+      }
+    }
+    return candidatos;
+  }
+
+  E5.funcs.forEach((f,idx) => {
+    const candidatos = gerarPares(f.id, folgas);
+    // Escolhe o par que usa os dias de menor movimento primeiro
+    // e distribui equilibradamente (evita sobrecarregar o mesmo dia)
+    let melhor = candidatos[0] || [1,2];
+    let menorCarga = Infinity;
+    for(const par of candidatos){
+      const carga = par.reduce((s,d)=>s+folgasPorDia[d],0);
+      // Bonifica domingo para funcs de índice ímpar
+      const temDom = par.includes(0);
+      const bonusDom = (temDom && idx%2!==0) ? -1 : (temDom && idx%2===0 ? 2 : 0);
+      if(carga+bonusDom < menorCarga){ menorCarga=carga+bonusDom; melhor=par; }
+    }
+    folgas[f.id] = melhor;
+    melhor.forEach(d=>folgasPorDia[d]++);
+  });
+
+  // 4. Aplica escala
   E5.funcs.forEach(f => {
     const e = {};
-    for(let d=0;d<7;d++) e[d] = folgas[f.id].includes(d) ? {tipo:'folga'} : {tipo:turnoBase[f.id]};
+    for(let d=0;d<7;d++) e[d] = folgas[f.id].includes(d)?{tipo:'folga'}:{tipo:turnoBase[f.id]};
     E5.escala[f.id] = e;
   });
+
+  // 5. Garante T2 em todo dia trabalhado
+  for(let d=0;d<7;d++){
+    const trab = E5.funcs.filter(f=>!folgas[f.id].includes(d));
+    if(!trab.length) continue;
+    if(!trab.some(f=>E5.escala[f.id][d].tipo==='t2')){
+      E5.escala[trab[0].id][d]={tipo:'t2'};
+    }
+  }
 
   e5RenderGrade();
   if(!silencioso) toast('Sugestão gerada! Ajuste conforme necessário.');
