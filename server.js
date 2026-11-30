@@ -280,7 +280,10 @@ app.get('/api/anexo/:file', auth, (req, res) => {
 
 /* estáticos */
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('*', (req, res) => {
+  if (req.path.match(/\.(html|css|js|png|jpg|ico|svg)$/)) return res.status(404).send('Not found');
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
 
 /* limpeza automática de fotos antigas */
 function limparFotos() {
