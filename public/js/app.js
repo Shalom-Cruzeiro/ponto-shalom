@@ -1418,29 +1418,72 @@ function e5SaveModal() {
 
 function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
-  const combFolgas=[[0,1],[1,2],[0,2],[2,3],[3,4],[0,3],[1,3],[4,6],[3,6],[0,6],[1,6],[2,6]].filter(([a,b])=>a!==5&&b!==5);
-  const folgas={};
-  E5.funcs.forEach((f,idx)=>{ folgas[f.id]=combFolgas[idx%combFolgas.length]; });
-  const turnoBase={};
-  E5.funcs.forEach((f,idx)=>{ turnoBase[f.id]=idx%2===0?'t1':'t2'; });
-  for(let d=0;d<7;d++){
-    const trab=E5.funcs.filter(f=>!folgas[f.id].includes(d));
-    if(!trab.length) continue;
-    if(!trab.filter(f=>turnoBase[f.id]==='t2').length){
-      const c=trab.filter(f=>turnoBase[f.id]==='t1');
-      if(c.length) turnoBase[c[0].id]='t2';
+  const n = E5.funcs.length;
+
+  // Dias possíveis para folga: 0=Dom,1=Seg,2=Ter,3=Qua,4=Qui,5=Sex,6=Sab
+  // Sábado (6) NUNCA pode ser folga
+  // Cada dia deve ter pelo menos 1 pessoa trabalhando (nunca descoberto)
+  // Preferência: folgas em Seg(1), Ter(2), Qua(3)
+
+  // Gera todos os pares de folga válidos (sem sábado)
+  const pares = [];
+  for(let a=0;a<7;a++) for(let b=a+1;b<7;b++) if(a!==6&&b!==6) pares.push([a,b]);
+
+  // Para cada funcionário, escolhe um par de folga garantindo que nenhum dia fique descoberto
+  const folgas = {}; // funcId -> [dia, dia]
+  const folgaCount = Array(7).fill(0); // quantas folgas por dia
+
+  E5.funcs.forEach((f, idx) => {
+    // Prioridade: pares que usam dias Seg/Ter/Qua primeiro, depois outros
+    const ordenados = [...pares].sort((a, b) => {
+      const prefA = a.filter(d=>d>=1&&d<=3).length;
+      const prefB = b.filter(d=>d>=1&&d<=3).length;
+      if(prefB !== prefA) return prefB - prefA;
+      // desempate: evita dias já muito cheios de folgas
+      return (folgaCount[a[0]]+folgaCount[a[1]]) - (folgaCount[b[0]]+folgaCount[b[1]]);
+    });
+
+    // Escolhe o par que não deixa nenhum dia sem ninguém
+    let escolhido = null;
+    for(const par of ordenados) {
+      // Verifica se ao aplicar esse par algum dia fica sem ninguém
+      let valido = true;
+      for(let d=0;d<7;d++){
+        // quantas pessoas trabalham no dia d após atribuir esse par ao func atual
+        const jaPossuemFolga = E5.funcs.slice(0, idx).filter(ff => folgas[ff.id] && folgas[ff.id].includes(d)).length;
+        const totalFolgando = jaPossuemFolga + (par.includes(d) ? 1 : 0);
+        // futuros funcs: no pior caso todos podem folgar nesse dia? não — pelo menos 1 vai trabalhar
+        // regra simples: nunca mais que (n-1) pessoas de folga no mesmo dia
+        if(totalFolgando >= n){ valido=false; break; }
+      }
+      if(valido){ escolhido=par; break; }
     }
-  }
-  E5.funcs.forEach(f=>{
-    const e={};
-    for(let d=0;d<7;d++) e[d]=folgas[f.id].includes(d)?{tipo:'folga'}:{tipo:turnoBase[f.id]};
-    E5.escala[f.id]=e;
+    // fallback se não encontrou (muito poucos funcionários)
+    if(!escolhido) escolhido = pares[idx % pares.length];
+
+    folgas[f.id] = escolhido;
+    escolhido.forEach(d => folgaCount[d]++);
   });
+
+  // Atribui turnos: alterna T1/T2, garantindo T2 em todo dia com gente
+  const turnoBase = {};
+  E5.funcs.forEach((f, idx) => { turnoBase[f.id] = idx % 2 === 0 ? 't1' : 't2'; });
+
+  // Garante que todo dia com trabalhadores tenha ao menos 1 T2
   for(let d=0;d<7;d++){
-    const trab=E5.funcs.filter(f=>E5.escala[f.id][d].tipo!=='folga');
-    if(!trab.length) continue;
-    if(!trab.filter(f=>E5.escala[f.id][d].tipo==='t2').length) E5.escala[trab[0].id][d]={tipo:'t2'};
+    const trabalhando = E5.funcs.filter(f => !folgas[f.id].includes(d));
+    if(!trabalhando.length) continue;
+    const temT2 = trabalhando.some(f => turnoBase[f.id]==='t2');
+    if(!temT2) turnoBase[trabalhando[0].id] = 't2';
   }
+
+  // Aplica escala
+  E5.funcs.forEach(f => {
+    const e = {};
+    for(let d=0;d<7;d++) e[d] = folgas[f.id].includes(d) ? {tipo:'folga'} : {tipo:turnoBase[f.id]};
+    E5.escala[f.id] = e;
+  });
+
   e5RenderGrade();
   if(!silencioso) toast('Sugestão gerada! Ajuste conforme necessário.');
 }
