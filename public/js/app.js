@@ -1103,11 +1103,17 @@ function e5LoadCfg() {
   const key = 'e5cfg_' + E5.lojaId;
   try {
     const s = localStorage.getItem(key);
-    if(s) return JSON.parse(s);
+    if(s) {
+      const cfg = JSON.parse(s);
+      // garante que fechaDomingo existe no objeto salvo
+      if(cfg && typeof cfg.fechaDomingo !== 'undefined') return cfg;
+    }
   } catch(e) {}
-  // Padrão: abre todos os dias exceto sem domingo definido
+  // Padrão por loja: Savassi e Itabira fecham domingo
+  const lojaLower = (E5.lojaId || '').toLowerCase();
+  const fechaDomingo = lojaLower.includes('savassi') || lojaLower.includes('itabira');
   return {
-    fechaDomingo: false,
+    fechaDomingo,
     t1ini: '10:00', t1fim: '19:00',
     t2ini: '13:00', t2fim: '22:00',
     domIni: '14:00', domFim: '20:00',
@@ -1253,8 +1259,8 @@ function e5SalvarCfg() {
 
 async function renderEscala5x2() {
   E5.lojaId = State.loja.id;
-  // Carrega config salva
-  if(!E5.cfg) E5.cfg = e5LoadCfg();
+  // Sempre recarrega config do localStorage ao entrar na aba
+  E5.cfg = e5LoadCfg();
   e5SaveCfg(E5.cfg); // aplica horários nos turnos
 
   const c = E5.cfg;
