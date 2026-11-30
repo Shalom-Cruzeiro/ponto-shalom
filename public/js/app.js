@@ -1257,18 +1257,20 @@ function e5SalvarCfg() {
 
 async function renderEscala5x2() {
   E5.lojaId = State.loja.id;
-  // Usa config já em memória (setada por e5SalvarCfg), ou carrega do localStorage
   if(!E5.cfg) E5.cfg = e5LoadCfg();
-  e5SaveCfg(E5.cfg); // aplica horários nos turnos
+  e5SaveCfg(E5.cfg);
 
   const c = E5.cfg;
+  const domFecha = c.fechaDomingo === true;
   document.getElementById('page').innerHTML = `
     <div class="ph">
-      <div><h2>Escala 5×2</h2>
-        <p>T1 ${c.t1ini}–${c.t1fim} · T2 ${c.t2ini}–${c.t2fim} · ${c.fechaDomingo?'Fecha aos domingos':'Abre aos domingos ('+c.domIni+'–'+c.domFim+')'}</p>
-      </div>
-      <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn sm" onclick="e5RenderConfig()"><i class="ti ti-settings"></i> Configurar loja</button>
+      <div><h2>Escala 5×2</h2></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="e5-dom-sel" style="border:2px solid ${domFecha?'#16a34a':'#dc2626'};border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;background:${domFecha?'#dcfce7':'#fee2e2'};color:${domFecha?'#15803d':'#b91c1c'};cursor:pointer" onchange="e5AplicarDomingo(this.value)">
+          <option value="fecha" ${domFecha?'selected':''}>✅ Fecha domingo</option>
+          <option value="abre" ${!domFecha?'selected':''}>🔴 Abre domingo</option>
+        </select>
+        <button class="btn sm" onclick="e5RenderConfig()"><i class="ti ti-settings"></i> Config horários</button>
         <button class="btn sm" onclick="e5NavSemana(-1)"><i class="ti ti-chevron-left"></i></button>
         <span id="e5-semana-titulo" style="font-weight:700;min-width:200px;text-align:center"></span>
         <button class="btn sm" onclick="e5NavSemana(1)"><i class="ti ti-chevron-right"></i></button>
@@ -1300,10 +1302,23 @@ async function renderEscala5x2() {
     try {
       E5.funcs = await getFuncs(State.loja.id);
       E5.funcs.forEach(f => { if(!E5.escala[f.id]) E5.escala[f.id] = {}; });
-      if(E5.funcs.length) e5GerarSugestao(true);
     } catch(err) { toast('Erro ao carregar funcionários: ' + err.message, 'err'); }
   }
   e5RenderGrade();
+}
+
+function e5AplicarDomingo(val) {
+  if(!E5.cfg) E5.cfg = e5LoadCfg();
+  E5.cfg.fechaDomingo = (val === 'fecha');
+  e5SaveCfg(E5.cfg);
+  // atualiza visual do select
+  const sel = document.getElementById('e5-dom-sel');
+  if(sel) {
+    sel.style.borderColor = E5.cfg.fechaDomingo ? '#16a34a' : '#dc2626';
+    sel.style.background  = E5.cfg.fechaDomingo ? '#dcfce7' : '#fee2e2';
+    sel.style.color       = E5.cfg.fechaDomingo ? '#15803d' : '#b91c1c';
+  }
+  toast('Domingo: ' + (E5.cfg.fechaDomingo ? 'FECHADO — todos folgam' : 'ABERTO — metade folga'), 'ok');
 }
 
 function e5NavSemana(dir) { E5.semanaOffset += dir; e5RenderGrade(); }
@@ -1525,10 +1540,8 @@ function e5SaveModal() {
 function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
   const n = E5.funcs.length;
-  // Usa config em memória — se não houver, abre tela de config
-  if(!E5.cfg){toast('Configure a loja primeiro','warn');e5RenderConfig();return;}
+  if(!E5.cfg) E5.cfg = e5LoadCfg();
   const cfg = E5.cfg;
-  toast('Gerando... domingo=' + (cfg.fechaDomingo===true?'FECHADO':'ABERTO'), 'ok');
 
   /* ----------------------------------------------------------------
      REGRAS:
