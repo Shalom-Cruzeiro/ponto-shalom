@@ -1198,7 +1198,10 @@ function e5coberturaFaixa(diaIdx, fIni, fFim) {
 }
 
 function e5RenderConfig() {
-  const c = E5.cfg || e5LoadCfg();
+  E5.lojaId = State.loja.id;
+  // Limpa config em memória para forçar leitura limpa do localStorage
+  E5.cfg = null;
+  const c = e5LoadCfg();
   document.getElementById('page').innerHTML = `
     <div class="ph"><div><h2>Escala 5×2 · Configuração da Loja</h2><p>Configure os horários e regras antes de gerar a escala.</p></div></div>
     <div class="card cpad" style="margin-bottom:14px">
@@ -1527,7 +1530,13 @@ function e5SaveModal() {
 function e5GerarSugestao(silencioso=false) {
   if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
   const n = E5.funcs.length;
-  const cfg = E5.cfg || e5LoadCfg();
+  // Usa config já definida por e5SalvarCfg; se não houver, abre config primeiro
+  if(!E5.cfg){
+    toast('Configure a loja antes de gerar a sugestão','warn');
+    e5RenderConfig();
+    return;
+  }
+  const cfg = E5.cfg;
 
   /* ----------------------------------------------------------------
      REGRAS:
