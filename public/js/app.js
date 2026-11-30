@@ -1199,54 +1199,48 @@ function e5coberturaFaixa(diaIdx, fIni, fFim) {
 
 function e5RenderConfig() {
   E5.lojaId = State.loja.id;
-  // Limpa config em memória para forçar leitura limpa do localStorage
   E5.cfg = null;
   const c = e5LoadCfg();
+  const domFecha = c.fechaDomingo === true;
   document.getElementById('page').innerHTML = `
-    <div class="ph"><div><h2>Escala 5×2 · Configuração da Loja</h2><p>Configure os horários e regras antes de gerar a escala.</p></div></div>
+    <div class="ph"><div><h2>Escala 5×2 · Configuração da Loja</h2></div></div>
     <div class="card cpad" style="margin-bottom:14px">
-      <h3 style="font-size:14px;margin-bottom:14px"><i class="ti ti-clock" style="color:var(--bl)"></i> Horários dos Turnos</h3>
-      <div class="row" style="gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <div style="flex:1;min-width:200px">
-          <div class="lbl" style="font-weight:700;color:#2563EB;margin-bottom:6px">T1 (manhã/tarde)</div>
-          <div class="row" style="gap:10px">
-            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-t1ini" value="${c.t1ini||'10:00'}"></div>
-            <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-t1fim" value="${c.t1fim||'19:00'}"></div>
-          </div>
-        </div>
-        <div style="flex:1;min-width:200px">
-          <div class="lbl" style="font-weight:700;color:#7C3AED;margin-bottom:6px">T2 (tarde/noite)</div>
-          <div class="row" style="gap:10px">
-            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-t2ini" value="${c.t2ini||'13:00'}"></div>
-            <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-t2fim" value="${c.t2fim||'22:00'}"></div>
-          </div>
-        </div>
+      <div class="lbl" style="font-weight:700;color:#2563EB;margin-bottom:6px">T1 — Entrada / Saída</div>
+      <div class="row" style="gap:10px;margin-bottom:14px">
+        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada T1</label><input class="inp" type="time" id="e5c-t1ini" value="${c.t1ini||'10:00'}"></div>
+        <div style="flex:1"><label class="fl" style="font-size:11px">Saída T1</label><input class="inp" type="time" id="e5c-t1fim" value="${c.t1fim||'19:00'}"></div>
       </div>
-      <h3 style="font-size:14px;margin:16px 0 10px"><i class="ti ti-calendar-week" style="color:var(--bl)"></i> Funcionamento aos Domingos</h3>
-      <div class="row" style="gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-          <input type="radio" name="e5dom" value="fecha" ${c.fechaDomingo?'checked':''} onchange="document.getElementById('e5c-dom-hrs').style.display='none'">
-          Loja <b>fecha</b> aos domingos — todos folgam
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-          <input type="radio" name="e5dom" value="abre" ${!c.fechaDomingo?'checked':''} onchange="document.getElementById('e5c-dom-hrs').style.display=''">
-          Loja <b>abre</b> aos domingos — metade folga
-        </label>
+      <div class="lbl" style="font-weight:700;color:#7C3AED;margin-bottom:6px">T2 — Entrada / Saída</div>
+      <div class="row" style="gap:10px;margin-bottom:20px">
+        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada T2</label><input class="inp" type="time" id="e5c-t2ini" value="${c.t2ini||'13:00'}"></div>
+        <div style="flex:1"><label class="fl" style="font-size:11px">Saída T2</label><input class="inp" type="time" id="e5c-t2fim" value="${c.t2fim||'22:00'}"></div>
       </div>
-      <div id="e5c-dom-hrs" style="${c.fechaDomingo?'display:none':''}">
-        <div class="lbl" style="font-size:11px;margin-bottom:6px">Horário especial de domingo</div>
-        <div class="row" style="gap:10px;max-width:300px">
-          <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-domini" value="${c.domIni||'14:00'}"></div>
-          <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-domfim" value="${c.domFim||'20:00'}"></div>
+      <div style="background:${domFecha?'#dcfce7':'#fee2e2'};border-radius:10px;padding:14px;margin-bottom:14px" id="e5c-dom-box">
+        <div style="font-weight:700;font-size:14px;margin-bottom:10px">🗓️ Domingo</div>
+        <div class="row" style="gap:16px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:${domFecha?'700':'400'}">
+            <input type="radio" id="e5dom-fecha" name="e5dom" value="fecha" ${domFecha?'checked':''} onchange="document.getElementById('e5c-dom-box').style.background='#dcfce7';document.getElementById('e5c-dom-hrs').style.display='none'">
+            ✅ Loja FECHA — todos folgam
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:${!domFecha?'700':'400'}">
+            <input type="radio" id="e5dom-abre" name="e5dom" value="abre" ${!domFecha?'checked':''} onchange="document.getElementById('e5c-dom-box').style.background='#fee2e2';document.getElementById('e5c-dom-hrs').style.display=''">
+            🔴 Loja ABRE — metade folga
+          </label>
+        </div>
+        <div id="e5c-dom-hrs" style="${domFecha?'display:none':'margin-top:10px'}">
+          <div class="row" style="gap:10px;max-width:280px">
+            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada dom.</label><input class="inp" type="time" id="e5c-domini" value="${c.domIni||'14:00'}"></div>
+            <div style="flex:1"><label class="fl" style="font-size:11px">Saída dom.</label><input class="inp" type="time" id="e5c-domfim" value="${c.domFim||'20:00'}"></div>
+          </div>
         </div>
       </div>
     </div>
-    <button class="btn p" onclick="e5SalvarCfg()"><i class="ti ti-check"></i> Salvar configuração e ir para escala</button>`;
+    <button class="btn p" style="width:100%;font-size:16px;padding:14px" onclick="e5SalvarCfg()">💾 Salvar configuração</button>`;
 }
 
 function e5SalvarCfg() {
-  const radioChecked = document.querySelector('input[name="e5dom"]:checked');
-  const fechaDomingo = radioChecked ? radioChecked.value === 'fecha' : false;
+  const fechaEl = document.getElementById('e5dom-fecha');
+  const fechaDomingo = fechaEl ? fechaEl.checked : false;
   const cfg = {
     fechaDomingo,
     t1ini: document.getElementById('e5c-t1ini').value || '10:00',
@@ -1256,9 +1250,8 @@ function e5SalvarCfg() {
     domIni: document.getElementById('e5c-domini')?.value || '14:00',
     domFim: document.getElementById('e5c-domfim')?.value || '20:00',
   };
-  console.log('[E5] Salvando cfg:', JSON.stringify(cfg));
   e5SaveCfg(cfg);
-  toast('Salvo! Domingo: ' + (fechaDomingo ? 'FECHADO' : 'ABERTO') + ' | T1: ' + cfg.t1ini + '-' + cfg.t1fim, 'ok');
+  toast('✅ Salvo! Domingo: ' + (fechaDomingo ? 'FECHADO' : 'ABERTO') + ' · T1: ' + cfg.t1ini + '–' + cfg.t1fim + ' · T2: ' + cfg.t2ini + '–' + cfg.t2fim, 'ok');
   renderEscala5x2();
 }
 
@@ -1563,8 +1556,7 @@ function e5GerarSugestao(silencioso=false) {
   E5.funcs.forEach(f => { esc[f.id] = {}; for(let d=0;d<7;d++) esc[f.id][d]='trabalha'; });
 
   // 3. Aplica domingo
-  console.log('[E5] cfg.fechaDomingo=', cfg.fechaDomingo, 'cfg=', JSON.stringify(cfg));
-  if(cfg.fechaDomingo) {
+  if(cfg.fechaDomingo === true) {
     E5.funcs.forEach(f => { esc[f.id][0] = 'folga'; });
   } else {
     // Pares folgam domingo, ímpares trabalham com horário especial
