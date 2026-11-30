@@ -1094,7 +1094,31 @@ const E5 = {
   TURNO1: { ini: '10:00', fim: '19:00', interv: 60 },
   TURNO2: { ini: '13:00', fim: '22:00', interv: 60 },
   COLORS: ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#D946EF','#EA580C','#16A34A'],
+  // Configuração da loja (carregada do localStorage)
+  cfg: null, // { fechaDomingo, horarios: {0..6: {abre, ini, fim} } }
 };
+
+// Carrega/salva config da loja no localStorage
+function e5LoadCfg() {
+  const key = 'e5cfg_' + E5.lojaId;
+  try {
+    const s = localStorage.getItem(key);
+    if(s) return JSON.parse(s);
+  } catch(e) {}
+  // Padrão: abre todos os dias exceto sem domingo definido
+  return {
+    fechaDomingo: false,
+    t1ini: '10:00', t1fim: '19:00',
+    t2ini: '13:00', t2fim: '22:00',
+    domIni: '14:00', domFim: '20:00',
+  };
+}
+function e5SaveCfg(cfg) {
+  E5.cfg = cfg;
+  E5.TURNO1 = { ini: cfg.t1ini, fim: cfg.t1fim, interv: 60 };
+  E5.TURNO2 = { ini: cfg.t2ini, fim: cfg.t2fim, interv: 60 };
+  try { localStorage.setItem('e5cfg_' + E5.lojaId, JSON.stringify(cfg)); } catch(e) {}
+}
 const e5avColor = n => E5.COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%E5.COLORS.length];
 const e5initials = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const e5ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -1157,24 +1181,80 @@ function e5coberturaFaixa(diaIdx, fIni, fFim) {
   }).length;
 }
 
-async function renderEscala5x2() {
-  E5.lojaId = State.loja.id;
-  // Carrega preferência de domingo do localStorage
-  const domKey = 'e5_fechaDomingo_' + E5.lojaId;
-  if(E5.fechaDomingo === undefined) {
-    try { E5.fechaDomingo = localStorage.getItem(domKey) === 'true'; } catch(e) { E5.fechaDomingo = false; }
-  }
+function e5RenderConfig() {
+  const c = E5.cfg || e5LoadCfg();
   document.getElementById('page').innerHTML = `
-    <div class="ph">
-      <div>
-        <h2>Escala 5×2</h2>
-        <p>Modelo 5 dias trabalhados · 2 folgas · sem folga no Sábado.</p>
-        <label style="display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer;font-size:13px">
-          <input type="checkbox" id="e5-fecha-domingo" ${E5.fechaDomingo?'checked':''} onchange="e5ToggleDomingo(this.checked)">
-          Loja fecha aos domingos (folga automática)
+    <div class="ph"><div><h2>Escala 5×2 · Configuração da Loja</h2><p>Configure os horários e regras antes de gerar a escala.</p></div></div>
+    <div class="card cpad" style="margin-bottom:14px">
+      <h3 style="font-size:14px;margin-bottom:14px"><i class="ti ti-clock" style="color:var(--bl)"></i> Horários dos Turnos</h3>
+      <div class="row" style="gap:16px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="flex:1;min-width:200px">
+          <div class="lbl" style="font-weight:700;color:#2563EB;margin-bottom:6px">T1 (manhã/tarde)</div>
+          <div class="row" style="gap:10px">
+            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-t1ini" value="${c.t1ini||'10:00'}"></div>
+            <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-t1fim" value="${c.t1fim||'19:00'}"></div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:200px">
+          <div class="lbl" style="font-weight:700;color:#7C3AED;margin-bottom:6px">T2 (tarde/noite)</div>
+          <div class="row" style="gap:10px">
+            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-t2ini" value="${c.t2ini||'13:00'}"></div>
+            <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-t2fim" value="${c.t2fim||'22:00'}"></div>
+          </div>
+        </div>
+      </div>
+      <h3 style="font-size:14px;margin:16px 0 10px"><i class="ti ti-calendar-week" style="color:var(--bl)"></i> Funcionamento aos Domingos</h3>
+      <div class="row" style="gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+          <input type="radio" name="e5dom" value="fecha" ${c.fechaDomingo?'checked':''} onchange="document.getElementById('e5c-dom-hrs').style.display='none'">
+          Loja <b>fecha</b> aos domingos — todos folgam
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+          <input type="radio" name="e5dom" value="abre" ${!c.fechaDomingo?'checked':''} onchange="document.getElementById('e5c-dom-hrs').style.display=''">
+          Loja <b>abre</b> aos domingos — metade folga
         </label>
       </div>
-      <div class="row" style="gap:8px">
+      <div id="e5c-dom-hrs" style="${c.fechaDomingo?'display:none':''}">
+        <div class="lbl" style="font-size:11px;margin-bottom:6px">Horário especial de domingo</div>
+        <div class="row" style="gap:10px;max-width:300px">
+          <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5c-domini" value="${c.domIni||'14:00'}"></div>
+          <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5c-domfim" value="${c.domFim||'20:00'}"></div>
+        </div>
+      </div>
+    </div>
+    <button class="btn p" onclick="e5SalvarCfg()"><i class="ti ti-check"></i> Salvar configuração e ir para escala</button>`;
+}
+
+function e5SalvarCfg() {
+  const fechaDomingo = document.querySelector('input[name="e5dom"]:checked')?.value === 'fecha';
+  const cfg = {
+    fechaDomingo,
+    t1ini: document.getElementById('e5c-t1ini').value || '10:00',
+    t1fim: document.getElementById('e5c-t1fim').value || '19:00',
+    t2ini: document.getElementById('e5c-t2ini').value || '13:00',
+    t2fim: document.getElementById('e5c-t2fim').value || '22:00',
+    domIni: document.getElementById('e5c-domini')?.value || '14:00',
+    domFim: document.getElementById('e5c-domfim')?.value || '20:00',
+  };
+  e5SaveCfg(cfg);
+  toast('Configuração salva!', 'ok');
+  renderEscala5x2();
+}
+
+async function renderEscala5x2() {
+  E5.lojaId = State.loja.id;
+  // Carrega config salva
+  if(!E5.cfg) E5.cfg = e5LoadCfg();
+  e5SaveCfg(E5.cfg); // aplica horários nos turnos
+
+  const c = E5.cfg;
+  document.getElementById('page').innerHTML = `
+    <div class="ph">
+      <div><h2>Escala 5×2</h2>
+        <p>T1 ${c.t1ini}–${c.t1fim} · T2 ${c.t2ini}–${c.t2fim} · ${c.fechaDomingo?'Fecha aos domingos':'Abre aos domingos ('+c.domIni+'–'+c.domFim+')'}</p>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn sm" onclick="e5RenderConfig()"><i class="ti ti-settings"></i> Configurar loja</button>
         <button class="btn sm" onclick="e5NavSemana(-1)"><i class="ti ti-chevron-left"></i></button>
         <span id="e5-semana-titulo" style="font-weight:700;min-width:200px;text-align:center"></span>
         <button class="btn sm" onclick="e5NavSemana(1)"><i class="ti ti-chevron-right"></i></button>
@@ -1194,11 +1274,11 @@ async function renderEscala5x2() {
     <div id="e5-valid-wrap"></div>
     <div style="background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:14px;margin-top:4px">
       <div class="row" style="gap:16px;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#EFF6FF;border:2px solid #93C5FD"></div><span style="font-size:12px;font-weight:700;color:#2563EB">T1 · 10:00–19:00</span></div>
-        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F5F3FF;border:2px solid #C4B5FD"></div><span style="font-size:12px;font-weight:700;color:#7C3AED">T2 · 13:00–22:00</span></div>
+        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#EFF6FF;border:2px solid #93C5FD"></div><span style="font-size:12px;font-weight:700;color:#2563EB">T1 · ${c.t1ini}–${c.t1fim}</span></div>
+        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F5F3FF;border:2px solid #C4B5FD"></div><span style="font-size:12px;font-weight:700;color:#7C3AED">T2 · ${c.t2ini}–${c.t2fim}</span></div>
         <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F9FAFB;border:1px solid #E5E7EB"></div><span style="font-size:12px;color:var(--mut)">Folga</span></div>
         <div style="flex:1"></div>
-        <span style="font-size:11.5px;color:var(--mut)">Clique em qualquer célula para editar · ✏️ = horário personalizado</span>
+        <span style="font-size:11.5px;color:var(--mut)">Clique em qualquer célula para editar</span>
       </div>
     </div>`;
 
@@ -1213,11 +1293,6 @@ async function renderEscala5x2() {
 }
 
 function e5NavSemana(dir) { E5.semanaOffset += dir; e5RenderGrade(); }
-
-function e5ToggleDomingo(val) {
-  E5.fechaDomingo = val;
-  try { localStorage.setItem('e5_fechaDomingo_' + E5.lojaId, val ? 'true' : 'false'); } catch(e) {}
-}
 
 function e5RenderGrade() {
   const dias = e5getSemana();
@@ -1475,34 +1550,32 @@ function e5GerarSugestao(silencioso=false) {
   // Seg a Sex: define turno padrão primeiro
   for(let d=1;d<=5;d++) E5.funcs.forEach(f => { escala[f.id][d] = turnoBase[f.id]; });
 
-  // 4. Atribui 1 folga extra por funcionário (Seg–Sex, preferencialmente Seg/Ter)
-  // Conta quantas folgas já há por dia (vindo do domingo)
+  // 4. Atribui 1 folga extra por funcionário (Seg–Sex), máximo 1 folga por dia
   const folgasPorDia = Array(7).fill(0);
   E5.funcs.forEach(f => { if(escala[f.id][0]==='folga') folgasPorDia[0]++; });
 
-  // Para cada func, encontra o melhor dia (Seg ou Ter de preferência) para a folga extra
-  E5.funcs.forEach((f,idx) => {
-    // Já tem 1 folga (domingo). Precisa de mais 1.
-    // Tenta cada dia em ordem de preferência
+  E5.funcs.forEach((f) => {
+    // Encontra o melhor dia em ordem de preferência (Seg, Ter, Qua, Qui, Sex)
+    // com no máximo 1 folga por dia e sem quebrar cobertura T1/T2
     let escolhido = null;
     for(const d of diasExtra) {
-      // Verifica: se colocar folga nesse dia, ainda tem T1 e T2 cobrindo?
-      const t1sNoDia = E5.funcs.filter(ff=>turnoBase[ff.id]==='t1' && (ff.id===f.id?false:escala[ff.id][d]!=='folga'));
-      const t2sNoDia = E5.funcs.filter(ff=>turnoBase[ff.id]==='t2' && (ff.id===f.id?false:escala[ff.id][d]!=='folga'));
-      // Precisa de ao menos 1 T1 e 1 T2 restando
-      if(t1sNoDia.length < 1 || t2sNoDia.length < 1) continue;
-      // Equilibra: prefere dias com menos folgas
+      // Máximo 1 folga por dia
+      if(folgasPorDia[d] >= 1) continue;
+      // Verifica cobertura: precisa restar ao menos 1 T1 e 1 T2 no dia
+      const t1sRestantes = E5.funcs.filter(ff => turnoBase[ff.id]==='t1' && ff.id!==f.id && escala[ff.id][d]!=='folga');
+      const t2sRestantes = E5.funcs.filter(ff => turnoBase[ff.id]==='t2' && ff.id!==f.id && escala[ff.id][d]!=='folga');
+      if(t1sRestantes.length < 1 || t2sRestantes.length < 1) continue;
       escolhido = d;
       break;
     }
-    // Fallback: qualquer dia que não quebre a cobertura
+    // Fallback: dia com menos folgas que ainda tenha cobertura mínima
     if(!escolhido) {
       for(const d of diasExtra) {
-        const restantes = E5.funcs.filter(ff=>ff.id!==f.id && escala[ff.id][d]!=='folga');
-        if(restantes.length >= 1){ escolhido=d; break; }
+        const restantes = E5.funcs.filter(ff => ff.id!==f.id && escala[ff.id][d]!=='folga');
+        if(restantes.length >= 2){ escolhido=d; break; }
       }
     }
-    if(!escolhido) escolhido = 1; // último recurso
+    if(!escolhido) escolhido = 3; // quarta como último recurso
     escala[f.id][escolhido] = 'folga';
     folgasPorDia[escolhido]++;
   });
