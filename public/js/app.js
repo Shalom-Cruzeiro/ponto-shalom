@@ -1338,52 +1338,95 @@ function e5Grade() {
   e5Stats();
 }
 
-/* ---- VALIDAÇÃO POR SEMANA ---- */
+/* ---- SEMANAS COMPLETAS DOM–SÁB que tocam o mês ---- */
 /*
-  Para cada semana do mês (Dom–Sáb):
-  - Se a loja fecha domingo: 6 dias úteis, deve trabalhar 5 (1 folga em Seg–Sex, não Sáb)
-  - Se a loja abre domingo: 7 dias, deve trabalhar 5 (2 folgas: domingo conta como 1, mais 1 em Seg–Sex)
-  - Nunca folgar sábado
+  Retorna semanas completas (Dom–Sáb) que contenham pelo menos 1 dia do mês.
+  Cada semana tem exatamente 7 Dates (alguns podem ser de mês anterior/posterior).
+  Assim dezembro/2026 (começa Ter) tem semana 1 = [Dom 29/Nov … Sáb 5/Dez].
 */
 function e5Semanas(mes) {
-  /* Retorna array de semanas; cada semana é array de Dates Dom→Sáb dentro do mês */
-  const dias = e5DiasMes(mes);
+  const y = mes.getFullYear(), m = mes.getMonth();
+  const primeiro = new Date(y, m, 1);
+  const ultimo   = new Date(y, m+1, 0);
+  /* domingo da semana que contém o dia 1 */
+  const inicioSem = new Date(primeiro);
+  inicioSem.setDate(primeiro.getDate() - primeiro.getDay());
+  /* sábado da semana que contém o último dia */
+  const fimSem = new Date(ultimo);
+  fimSem.setDate(ultimo.getDate() + (6 - ultimo.getDay()));
+
   const semanas = [];
-  let sem = [];
-  dias.forEach(d => {
-    if(d.getDay()===0 && sem.length) { semanas.push(sem); sem=[]; }
-    sem.push(d);
-  });
-  if(sem.length) semanas.push(sem);
+  let cur = new Date(inicioSem);
+  while(cur <= fimSem) {
+    const sem = [];
+    for(let i=0;i<7;i++){
+      sem.push(new Date(cur));
+      cur.setDate(cur.getDate()+1);
+    }
+    semanas.push(sem);
+  }
   return semanas;
 }
 
+/*
+  Valida uma semana completa (7 dias) para um funcionário.
+  Regras:
+  - Sábado nunca folga
+  - Se domFecha: 6 dias úteis (Seg–Sáb), deve trabalhar 5, folgar 1 (não Sáb)
+  - Se domAbre:  7 dias, deve trabalhar 5, folgar 2 (1 pode ser dom, 1 em Seg–Sex, não Sáb)
+  Dias fora do mês: se não têm slot salvo, não contam na validação desta semana
+  (a semana é validada só se tem pelo menos 1 dia do mês atual).
+*/
 function e5ValidSemana(funcId, semana) {
   const cfg = e5Cfg();
-  /* semana = array de Dates (pode começar no meio: ex: primeira semana de Dez começa na Ter) */
-  const slots = semana.map(d => ({ d, ds:e5ymd(d), s: E5.escala[funcId]?.[e5ymd(d)] }));
+  const y = E5.mes.getFullYear(), m = E5.mes.getMonth();
 
-  /* sábado não pode ser folga */
-  const sab = slots.find(x => x.d.getDay()===6);
-  if(sab && (!sab.s || sab.s.tipo==='folga')) return { ok:false, msg:'Sáb sem turno' };
+  /* filtra só dias do mês atual */
+  const diasMes = semana.filter(d => d.getFullYear()===y && d.getMonth()===m);
+  if(!diasMes.length) return { ok:true, msg:'' };
 
-  /* conta dias úteis desta semana (para o mês) e dias trabalhados */
-  const temDom = slots.some(x => x.d.getDay()===0);
-  const domFecha = cfg.domFecha;
+  /* sábado do mês não pode ser folga */
+  const sab = diasMes.find(d => d.getDay()===6);
+  if(sab) {
+    const ss = E5.escala[funcId]?.[e5ymd(sab)];
+    if(!ss || ss.tipo==='folga') return { ok:false, msg:'Sáb sem turno' };
+  }
 
-  /* dias que contam como "dias úteis" para a regra 5×2 */
-  const uteis = slots.filter(x => !(x.d.getDay()===0 && domFecha));
-  const trabalhados = uteis.filter(x => x.s && x.s.tipo!=='folga').length;
-  const totalUteis  = uteis.length;
+  /* conta trabalhados e folgas nos 7 dias (usando slot ou 'folga' como default) */
+  let trab=0, folgas=0;
+  semana.forEach(d => {
+    const ds = e5ymd(d);
+    const s  = E5.escala[funcId]?.[ds];
+    /* dia fora do mês sem slot → ignora */
+    const noMes = d.getFullYear()===y && d.getMonth()===m;
+    if(!noMes && !s) return;
+    if(!s || s.tipo==='folga') folgas++;
+    else trab++;
+  });
 
-  /* se a semana tem menos de 6 dias úteis (semana incompleta no início/fim do mês), relaxa */
-  if(totalUteis < 6) return { ok:true, msg:'' };
+  /* total de dias que contam (dias do mês + dias de outro mês que tenham slot) */
+  const total = semana.filter(d => {
+    const noMes = d.getFullYear()===y && d.getMonth()===m;
+    return noMes || !!E5.escala[funcId]?.[e5ymd(d)];
+  }).length;
 
-  /* semana completa: deve trabalhar exatamente 5 dias úteis */
-  if(trabalhados !== 5) return { ok:false, msg:`${trabalhados}/5 dias` };
+  /* semana com menos de 6 dias relevantes (primeira/última do mês): não valida contagem */
+  if(diasMes.length < 6) return { ok:true, msg:'' };
 
-  /* se abre domingo e tem domingo na semana: não pode ter trabalhado 2 domingos seguidos */
-  /* (verificado no e5ValidMes) */
+  /* domingo fecha: só 6 dias contam (Seg–Sáb) */
+  if(cfg.domFecha) {
+    const trabSemDom = semana.filter(d => {
+      if(d.getDay()===0) return false;
+      const noMes = d.getFullYear()===y && d.getMonth()===m;
+      const s = E5.escala[funcId]?.[e5ymd(d)];
+      if(!noMes && !s) return false;
+      return s && s.tipo!=='folga';
+    }).length;
+    if(trabSemDom !== 5) return { ok:false, msg:`${trabSemDom}/5 dias` };
+  } else {
+    /* domingo abre: 7 dias, trabalha 5 */
+    if(trab !== 5) return { ok:false, msg:`${trab}/5 dias` };
+  }
 
   return { ok:true, msg:'' };
 }
@@ -1399,13 +1442,9 @@ function e5ValidMes(funcId) {
     const dias = e5DiasMes(E5.mes);
     const doms = dias.filter(d=>d.getDay()===0);
     for(let i=1; i<doms.length; i++) {
-      const ds1 = e5ymd(doms[i-1]);
-      const ds2 = e5ymd(doms[i]);
-      const s1  = E5.escala[funcId]?.[ds1];
-      const s2  = E5.escala[funcId]?.[ds2];
-      const trab1 = s1 && s1.tipo!=='folga';
-      const trab2 = s2 && s2.tipo!=='folga';
-      if(trab1 && trab2) erros++;
+      const s1 = E5.escala[funcId]?.[e5ymd(doms[i-1])];
+      const s2 = E5.escala[funcId]?.[e5ymd(doms[i])];
+      if(s1 && s1.tipo!=='folga' && s2 && s2.tipo!=='folga') erros++;
     }
   }
   return { erros };
@@ -1461,137 +1500,120 @@ function e5Click(funcId, ds) {
 function e5Sugestao() {
   if(!E5.funcs.length) { toast('Sem colaboradores','warn'); return; }
   const cfg = e5Cfg();
+  const y = E5.mes.getFullYear(), m = E5.mes.getMonth();
 
   /* turno fixo por posição na lista */
   const turno = {};
   E5.funcs.forEach((f,i) => { turno[f.id] = i%2===0 ? 't1' : 't2'; });
 
-  const semanas = e5Semanas(E5.mes);
-
-  /* limpa escala do mês */
+  /* limpa escala do mês inteiro */
   E5.funcs.forEach(f => {
     if(!E5.escala[f.id]) E5.escala[f.id]={};
     e5DiasMes(E5.mes).forEach(d => { E5.escala[f.id][e5ymd(d)] = { tipo:'folga' }; });
   });
 
-  /* controla último domingo trabalhado por funcionário (para regra 2 domingos seguidos) */
-  const ultimoDom = {}; // funcId → Date do último domingo trabalhado
-  E5.funcs.forEach(f => { ultimoDom[f.id] = null; });
+  /* helper: aplica horário a um slot */
+  const slot = (f, d, tipo) => {
+    const dw = d.getDay();
+    if(tipo==='folga') return { tipo:'folga' };
+    const t = tipo || turno[f.id];
+    if(dw===0) return { tipo:t, ini:cfg.domIni, fim:cfg.domFim };
+    return t==='t2' ? { tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim }
+                    : { tipo:'t1', ini:cfg.t1ini, fim:cfg.t1fim };
+  };
+
+  /* processa semana por semana (Dom–Sáb completos) */
+  const semanas = e5Semanas(E5.mes);
+  /* controla quem trabalhou no domingo anterior a cada semana */
+  const trabalhouDomAnterior = {}; // funcId → bool
+  E5.funcs.forEach(f => { trabalhouDomAnterior[f.id] = false; });
 
   semanas.forEach(semana => {
-    /* Para cada semana, distribui turnos e folgas */
-    const cfg2 = e5Cfg(); // relê sempre do DOM
-    const temDom = semana.some(d=>d.getDay()===0);
-    const domD   = semana.find(d=>d.getDay()===0);
-    const sabD   = semana.find(d=>d.getDay()===6);
-    const semUteis = semana.filter(d => !(d.getDay()===0 && cfg2.domFecha)); // dias que "contam"
+    const diasDoMes = semana.filter(d => d.getFullYear()===y && d.getMonth()===m);
+    if(!diasDoMes.length) return;
 
-    /* Semana incompleta (< 6 dias úteis): preenche todos como trabalha */
-    if(semUteis.length < 6) {
-      semUteis.forEach(d => {
-        const ds = e5ymd(d);
+    const domD = semana[0]; // sempre domingo (semana começa no dom)
+    const sabD = semana[6]; // sempre sábado
+
+    /* --- DOMINGO --- */
+    if(cfg.domFecha) {
+      /* todos folgam domingo */
+      const ds = e5ymd(domD);
+      if(domD.getMonth()===m) E5.funcs.forEach(f => { E5.escala[f.id][ds]={ tipo:'folga' }; });
+    } else {
+      /* alterna quem folga domingo para nunca ter 2 domingos seguidos */
+      const ds = e5ymd(domD);
+      if(domD.getMonth()===m) {
+        /* quem trabalhou dom anterior → folga agora; quem folgou → trabalha agora */
+        const folgaDom = {};
+        E5.funcs.forEach(f => { folgaDom[f.id] = trabalhouDomAnterior[f.id]; });
+        /* garante pelo menos 1 T1 e 1 T2 trabalhando */
+        const t1Trab = E5.funcs.filter(f=>!folgaDom[f.id]&&turno[f.id]==='t1').length;
+        const t2Trab = E5.funcs.filter(f=>!folgaDom[f.id]&&turno[f.id]==='t2').length;
+        if(t1Trab<1) {
+          const f=E5.funcs.find(f=>folgaDom[f.id]&&turno[f.id]==='t1');
+          if(f) folgaDom[f.id]=false;
+        }
+        if(t2Trab<1) {
+          const f=E5.funcs.find(f=>folgaDom[f.id]&&turno[f.id]==='t2');
+          if(f) folgaDom[f.id]=false;
+        }
         E5.funcs.forEach(f => {
-          const dw = d.getDay();
-          if(dw===0 && cfg2.domFecha) { E5.escala[f.id][ds]={ tipo:'folga' }; return; }
-          const t = turno[f.id];
-          const ini = dw===0 ? cfg2.domIni : (t==='t2'?cfg2.t2ini:cfg2.t1ini);
-          const fim = dw===0 ? cfg2.domFim : (t==='t2'?cfg2.t2fim:cfg2.t1fim);
-          E5.escala[f.id][ds] = { tipo:t, ini, fim };
+          E5.escala[f.id][ds] = folgaDom[f.id] ? { tipo:'folga' } : slot(f, domD, turno[f.id]);
+          trabalhouDomAnterior[f.id] = !folgaDom[f.id];
         });
-      });
-      return;
+      }
     }
 
-    /* Semana completa: começa todos trabalhando */
-    const esc = {}; // funcId → { ds: 'trab'|'folga' }
-    E5.funcs.forEach(f => {
-      esc[f.id] = {};
-      semana.forEach(d => {
-        const ds = e5ymd(d);
-        if(d.getDay()===0 && cfg2.domFecha) { esc[f.id][ds]='folga'; return; }
-        esc[f.id][ds]='trab';
-      });
+    /* --- SEG–SEX: todos trabalham, depois distribui folgas --- */
+    const segSex = semana.filter(d => d.getDay()>=1 && d.getDay()<=5 && d.getMonth()===m);
+    segSex.forEach(d => {
+      E5.funcs.forEach(f => { E5.escala[f.id][e5ymd(d)] = slot(f, d, turno[f.id]); });
     });
 
-    /* Domingo que abre: distribui quem folga (nunca 2 domingos seguidos) */
-    if(!cfg2.domFecha && domD) {
-      const ds = e5ymd(domD);
-      /* calcula quem trabalhou o domingo anterior */
-      const domAntDs = e5ymd(new Date(domD.getTime() - 7*864e5));
-      /* alterna quem folga no domingo */
-      E5.funcs.forEach((f,i) => {
-        const trabalhouAntes = E5.escala[f.id]?.[domAntDs]?.tipo && E5.escala[f.id][domAntDs].tipo!=='folga';
-        if(trabalhouAntes) {
-          esc[f.id][ds]='folga'; // trabalhou domingo passado → folga agora
-        } else {
-          /* pode trabalhar, mas garante cobertura T1+T2 */
-          esc[f.id][ds]='trab';
-        }
-      });
-      /* se ficou sem T1 ou T2 no domingo, corrige */
-      const t1D = E5.funcs.filter(f=>turno[f.id]==='t1'&&esc[f.id][ds]==='trab').length;
-      const t2D = E5.funcs.filter(f=>turno[f.id]==='t2'&&esc[f.id][ds]==='trab').length;
-      if(t1D<1) {
-        const f = E5.funcs.find(f=>turno[f.id]==='t1'&&esc[f.id][ds]==='folga');
-        if(f) esc[f.id][ds]='trab';
-      }
-      if(t2D<1) {
-        const f = E5.funcs.find(f=>turno[f.id]==='t2'&&esc[f.id][ds]==='folga');
-        if(f) esc[f.id][ds]='trab';
-      }
+    /* --- SÁBADO: todos trabalham --- */
+    if(sabD.getMonth()===m) {
+      E5.funcs.forEach(f => { E5.escala[f.id][e5ymd(sabD)] = slot(f, sabD, turno[f.id]); });
     }
 
-    /* Distribui 1 folga extra em Seg–Sex (nunca Sáb) por funcionário */
+    /* --- distribui folgas em Seg–Sex ---
+       Cada funcionário precisa de:
+       - Se domFecha: 1 folga em Seg–Sex
+       - Se domAbre e folgou domingo: 1 folga em Seg–Sex
+       - Se domAbre e trabalhou domingo: 1 folga em Seg–Sex (já tem 1 do dom, precisa de mais 1)
+       Ou seja: sempre 1 folga extra em Seg–Sex, independente do domingo.
+       Mas semanas incompletas (menos de 5 dias Seg–Sex no mês): não distribui folga
+    */
+    if(segSex.length < 5) return; // semana incompleta no mês, não distribui folga
+
+    /* contador de folgas por turno por dia (para não deixar dia sem cobertura) */
     const fT = { t1:Array(7).fill(0), t2:Array(7).fill(0) };
-    const diasSemUteis = semana.filter(d=>d.getDay()>=1&&d.getDay()<=5); // Seg–Sex
 
     E5.funcs.forEach(f => {
       const mt = turno[f.id];
       let escolha = null;
-
-      /* tenta Seg, Ter, Qua, Qui, Sex */
-      for(const d of diasSemUteis) {
-        const ds = e5ymd(d);
+      /* prefere Seg, Ter */
+      for(const d of segSex) {
         const dw = d.getDay();
-        if(esc[f.id][ds]==='folga') continue;
-        if(fT[mt][dw]>=1) continue;
-        const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
-        const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
+        if(fT[mt][dw]>=1) continue; // já tem 1 folga deste turno neste dia
+        /* verifica se sobra ≥1 T1 e ≥1 T2 */
+        const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
+        const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
         if(t1r<1||t2r<1) continue;
         escolha=d; break;
       }
-      /* fallback: qualquer dia com ≥2 outros */
+      /* fallback: dia com mais gente */
       if(!escolha) {
-        for(const d of diasSemUteis) {
-          const ds = e5ymd(d);
-          if(esc[f.id][ds]==='folga') continue;
-          const resto = E5.funcs.filter(ff=>ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
-          if(resto>=2){ escolha=d; break; }
+        let maxResto=-1;
+        for(const d of segSex) {
+          const resto = E5.funcs.filter(ff=>ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
+          if(resto>maxResto){ maxResto=resto; escolha=d; }
         }
       }
-      if(!escolha) escolha = diasSemUteis[2]||diasSemUteis[0]; // Qua ou primeiro disponível
-
       if(escolha) {
-        esc[f.id][e5ymd(escolha)]='folga';
+        E5.escala[f.id][e5ymd(escolha)] = { tipo:'folga' };
         fT[mt][escolha.getDay()]++;
       }
-    });
-
-    /* Converte esc → E5.escala com horários */
-    E5.funcs.forEach(f => {
-      semana.forEach(d => {
-        const ds = e5ymd(d);
-        const dw = d.getDay();
-        if(esc[f.id][ds]==='folga') {
-          E5.escala[f.id][ds]={ tipo:'folga' };
-        } else if(dw===0) {
-          E5.escala[f.id][ds]={ tipo:turno[f.id], ini:cfg2.domIni, fim:cfg2.domFim };
-        } else if(turno[f.id]==='t2') {
-          E5.escala[f.id][ds]={ tipo:'t2', ini:cfg2.t2ini, fim:cfg2.t2fim };
-        } else {
-          E5.escala[f.id][ds]={ tipo:'t1', ini:cfg2.t1ini, fim:cfg2.t1fim };
-        }
-      });
     });
   });
 
