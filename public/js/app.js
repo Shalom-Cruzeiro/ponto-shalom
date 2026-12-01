@@ -1157,6 +1157,10 @@ async function renderEscala5x2() {
   }
   E5.lojaId = State.loja.id;
 
+  /* carrega config salva ANTES de gerar o HTML para já injetar valores corretos */
+  const _cfg = e5CfgCarregar() || { domFecha:true, t1ini:'10:00', t1fim:'19:00', t2ini:'13:00', t2fim:'22:00', domIni:'14:00', domFim:'20:00' };
+  const _domAbre = !_cfg.domFecha;
+
   document.getElementById('page').innerHTML = `
   <style>
     .e5w{display:flex;flex-direction:column;gap:14px}
@@ -1208,30 +1212,30 @@ async function renderEscala5x2() {
       <div class="e5cfgr">
         <div>
           <span class="e5lb">Domingo</span>
-          <select id="e5-dom" class="e5-sel" onchange="e5DomToggle(this)">
-            <option value="fecha">✅ Fecha</option>
-            <option value="abre">🔴 Abre</option>
+          <select id="e5-dom" class="${'e5-sel'+(_domAbre?' aberto':'')}" onchange="e5DomToggle(this)">
+            <option value="fecha" ${_domAbre?'':'selected'}>✅ Fecha</option>
+            <option value="abre"  ${_domAbre?'selected':''}>🔴 Abre</option>
           </select>
         </div>
         <div>
           <span class="e5lb">T1</span>
           <div style="display:flex;gap:3px">
-            <input id="e5-t1i" type="time" class="e5h" value="10:00" onchange="e5CfgSalvar()">
-            <input id="e5-t1f" type="time" class="e5h" value="19:00" onchange="e5CfgSalvar()">
+            <input id="e5-t1i" type="time" class="e5h" value="${_cfg.t1ini}" onchange="e5CfgSalvar()">
+            <input id="e5-t1f" type="time" class="e5h" value="${_cfg.t1fim}" onchange="e5CfgSalvar()">
           </div>
         </div>
         <div>
           <span class="e5lb">T2</span>
           <div style="display:flex;gap:3px">
-            <input id="e5-t2i" type="time" class="e5h" value="13:00" onchange="e5CfgSalvar()">
-            <input id="e5-t2f" type="time" class="e5h" value="22:00" onchange="e5CfgSalvar()">
+            <input id="e5-t2i" type="time" class="e5h" value="${_cfg.t2ini}" onchange="e5CfgSalvar()">
+            <input id="e5-t2f" type="time" class="e5h" value="${_cfg.t2fim}" onchange="e5CfgSalvar()">
           </div>
         </div>
-        <div id="e5-dom-h" style="display:none">
+        <div id="e5-dom-h" style="display:${_domAbre?'':'none'}">
           <span class="e5lb">Dom. horário</span>
           <div style="display:flex;gap:3px">
-            <input id="e5-di" type="time" class="e5h" value="14:00" onchange="e5CfgSalvar()">
-            <input id="e5-df" type="time" class="e5h" value="20:00" onchange="e5CfgSalvar()">
+            <input id="e5-di" type="time" class="e5h" value="${_cfg.domIni}" onchange="e5CfgSalvar()">
+            <input id="e5-df" type="time" class="e5h" value="${_cfg.domFim}" onchange="e5CfgSalvar()">
           </div>
         </div>
       </div>
@@ -1251,8 +1255,6 @@ async function renderEscala5x2() {
     <div class="e5-cal-wrap"><table class="e5-cal" id="e5-grade"></table></div>
     <div id="e5-vld"></div>
   </div>`;
-
-  e5CfgAplicar(e5CfgCarregar());
 
   if(!E5.funcs.length) {
     try {
