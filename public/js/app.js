@@ -1098,7 +1098,7 @@ function noFuncs(msg) {
      - Sempre ≥1 T1 e ≥1 T2 cobrindo cada dia
      - Se abre domingo: nunca 2 domingos seguidos para a mesma pessoa
 ============================================================ */
-const E5 = { funcs:[], escala:{}, mes: new Date(), lojaId:'' };
+const E5 = { funcs:[], escala:{}, mes: new Date(), lojaId:'', carregados:new Set() };
 
 const E5_COR = ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#EA580C','#16A34A','#D946EF'];
 const E5_D   = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -1152,7 +1152,7 @@ function e5DomToggle(sel) {
 
 async function renderEscala5x2() {
   if(E5.lojaId !== State.loja.id) {
-    E5.funcs=[]; E5.escala={};
+    E5.funcs=[]; E5.escala={}; E5.carregados=new Set();
     E5.mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   }
   E5.lojaId = State.loja.id;
@@ -1263,12 +1263,34 @@ async function renderEscala5x2() {
     } catch(e) { toast('Erro ao carregar: '+e.message,'err'); return; }
   }
 
+  await e5CarregarMes();
   e5Grade();
 }
 
-function e5NavMes(dir) {
+async function e5NavMes(dir) {
   E5.mes = new Date(E5.mes.getFullYear(), E5.mes.getMonth()+dir, 1);
+  await e5CarregarMes();
   e5Grade();
+}
+
+/* lê a escala já salva (mesma da aba Escala) para o mês exibido */
+async function e5CarregarMes() {
+  const mk = e5mk(E5.mes);
+  if(E5.carregados.has(mk)) return;
+  try {
+    cacheClear(`escala:${E5.lojaId}:${mk}`);
+    const escMes = await getEsc(E5.lojaId, mk);
+    const cfg = e5Cfg();
+    E5.funcs.forEach(f => {
+      if(!E5.escala[f.id]) E5.escala[f.id] = {};
+      Object.entries(escMes[f.id] || {}).forEach(([ds, p]) => {
+        E5.escala[f.id][ds] = (p && p.on)
+          ? { tipo: p.tipo || (p.ini===cfg.t2ini ? 't2' : 't1'), ini:p.ini, fim:p.fim, interv:p.interv }
+          : { tipo:'folga' };
+      });
+    });
+    E5.carregados.add(mk);
+  } catch(e) { toast('Erro ao carregar escala salva: '+e.message,'err'); }
 }
 
 /* ---- RENDER GRADE MENSAL ---- */
@@ -1448,25 +1470,57 @@ function e5Stats() {
   }
 }
 
-/* ---- EDIÇÃO: CLIQUE NA CÉLULA ---- */
+/* ---- EDIÇÃO: CLIQUE NA CÉLULA ABRE JANELA (turno, horário e intervalo) ---- */
+let _e5Edit = null;
+function e5Horario(tipo, d, cfg) {
+  if(d.getDay()===0) return { ini:cfg.domIni, fim:cfg.domFim };
+  return tipo==='t2' ? { ini:cfg.t2ini, fim:cfg.t2fim } : { ini:cfg.t1ini, fim:cfg.t1fim };
+}
 function e5Click(funcId, ds) {
   const cfg = e5Cfg();
   const d   = new Date(ds+'T12:00:00');
-  const dw  = d.getDay();
-  const atual = E5.escala[funcId]?.[ds] || { tipo:'folga' };
-  let prox;
-  /* domingo com loja fechada: só folga, não edita */
-  if(dw===0 && cfg.domFecha) return;
-  if(atual.tipo==='folga')    prox = { tipo:'t1', ini:cfg.t1ini, fim:cfg.t1fim };
-  else if(atual.tipo==='t1') prox = { tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim };
-  else                        prox = { tipo:'folga' };
-  /* domingo que abre: usa horário especial de domingo */
-  if(dw===0 && !cfg.domFecha && prox.tipo!=='folga') {
-    prox.ini = cfg.domIni; prox.fim = cfg.domFim;
+  if(d.getDay()===0 && cfg.domFecha) { toast('Domingo está como "Fecha". Mude para "Abre" no topo para escalar domingo.','warn'); return; }
+  const f = E5.funcs.find(x => x.id===funcId);
+  const s = E5.escala[funcId]?.[ds] || { tipo:'folga' };
+  _e5Edit = { funcId, ds, tipo:s.tipo };
+  const h = s.tipo==='folga' ? e5Horario('t1', d, cfg) : { ini:s.ini, fim:s.fim };
+  const interv = s.interv!=null ? s.interv : (State.cfg.intervaloPadrao ?? 60);
+  openModal(`${esc(f ? f.nome : '')} · ${d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})}`, `
+    <div class="seg" id="e5-seg">
+      ${['t1','t2','folga'].map(t => `<button class="${s.tipo===t?'on':''}" onclick="e5SegTipo('${t}')">${t==='folga'?'Folga':t.toUpperCase()}</button>`).join('')}
+    </div>
+    <div id="e5-campos" class="${s.tipo==='folga'?'hide':''}" style="display:flex;flex-direction:column;gap:13px">
+      <div class="row" style="gap:12px">
+        <div style="flex:1"><label class="fl">Entrada</label><input id="e5-ini" class="inp" type="time" value="${h.ini}"></div>
+        <div style="flex:1"><label class="fl">Saída</label><input id="e5-fim" class="inp" type="time" value="${h.fim}"></div>
+      </div>
+      <div><label class="fl">Intervalo (min)</label><input id="e5-int" class="inp" type="number" min="0" step="5" value="${interv}"></div>
+    </div>`,
+    [{ lbl:'Cancelar', cls:'', fn:'closeModal()' }, { lbl:'Aplicar', cls:'p', fn:'e5AplicarDia()' }]);
+}
+function e5SegTipo(t) {
+  if(!_e5Edit) return;
+  _e5Edit.tipo = t;
+  const ordem = ['t1','t2','folga'];
+  document.querySelectorAll('#e5-seg button').forEach((b,i) => b.classList.toggle('on', ordem[i]===t));
+  document.getElementById('e5-campos').classList.toggle('hide', t==='folga');
+  if(t!=='folga') { // preenche com o horário padrão do turno escolhido
+    const h = e5Horario(t, new Date(_e5Edit.ds+'T12:00:00'), e5Cfg());
+    document.getElementById('e5-ini').value = h.ini;
+    document.getElementById('e5-fim').value = h.fim;
   }
-  if(!E5.escala[funcId]) E5.escala[funcId]={};
-  E5.escala[funcId][ds] = prox;
-  e5Grade();
+}
+function e5AplicarDia() {
+  if(!_e5Edit) return;
+  const { funcId, ds, tipo } = _e5Edit;
+  if(!E5.escala[funcId]) E5.escala[funcId] = {};
+  if(tipo==='folga') E5.escala[funcId][ds] = { tipo:'folga' };
+  else {
+    const ini = document.getElementById('e5-ini').value, fim = document.getElementById('e5-fim').value;
+    if(!ini || !fim) { toast('Informe entrada e saída','warn'); return; }
+    E5.escala[funcId][ds] = { tipo, ini, fim, interv: +document.getElementById('e5-int').value || 0 };
+  }
+  _e5Edit = null; closeModal(); e5Grade();
 }
 
 /* ---- SUGESTÃO AUTOMÁTICA MENSAL ----
@@ -1569,24 +1623,31 @@ function e5Sugestao() {
   } else toast('Sugestão gerada!','ok');
 }
 
-/* ---- SALVAR ---- */
+/* ---- SALVAR: grava na escala oficial (aba Escala e registro de ponto usam ela) ---- */
 async function e5Salvar() {
-  const cfg = e5Cfg();
-  const mk  = e5mk(E5.mes);
-  const data = { mes:mk, geradoEm:new Date().toISOString(), escala:{} };
-  E5.funcs.forEach(f => {
-    data.escala[f.id] = { nome:f.nome, dias:{} };
-    e5DiasMes(E5.mes).forEach(d => {
-      const ds = e5ymd(d);
-      const s  = E5.escala[f.id]?.[ds];
-      data.escala[f.id].dias[ds] = (!s||s.tipo==='folga') ? {on:false} : {on:true,ini:s.ini,fim:s.fim,interv:60};
-    });
-  });
+  const mk = e5mk(E5.mes);
+  const intervPadrao = State.cfg.intervaloPadrao ?? 60;
+  const btn = document.getElementById('e5-salvar'); if(btn) btn.disabled = true;
   try {
-    await api('PUT',`/api/data/escala5x2:${E5.lojaId}:${mk}`,data);
-    toast('Escala salva!','ok');
-    const b=document.getElementById('e5-salvar'); if(b) b.disabled=true;
-  } catch(e) { toast('Erro ao salvar: '+e.message,'err'); }
+    cacheClear(`escala:${E5.lojaId}:${mk}`);
+    const escMes = { ...(await getEsc(E5.lojaId, mk)) }; // mantém quem não está na 5x2
+    E5.funcs.forEach(f => {
+      const dias = { ...(escMes[f.id] || {}) };
+      e5DiasMes(E5.mes).forEach(d => {
+        const ds = e5ymd(d);
+        const s  = E5.escala[f.id]?.[ds];
+        dias[ds] = (!s || s.tipo==='folga') ? { on:false }
+          : { on:true, ini:s.ini, fim:s.fim, interv: s.interv!=null ? s.interv : intervPadrao, tipo:s.tipo };
+      });
+      escMes[f.id] = dias;
+    });
+    await setEsc(E5.lojaId, mk, escMes);
+    E5.carregados.add(mk);
+    toast('Escala salva! Já vale na aba Escala e no registro de ponto.','ok');
+  } catch(e) {
+    toast('Erro ao salvar: '+e.message,'err');
+    if(btn) btn.disabled = false;
+  }
 }
 
 
