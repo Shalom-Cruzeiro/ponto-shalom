@@ -1557,41 +1557,35 @@ function e5Sugestao() {
     /* contador de folgas por turno por dia */
     const fT = { t1:Array(7).fill(0), t2:Array(7).fill(0) };
 
-    /* helper: dá N folgas a um funcionário em Seg–Sex */
-    const darFolgas = (f, n) => {
-      const mt = turno[f.id];
-      let dadas = 0;
-      /* primeira passagem: prefere dias com menos impacto */
-      for(const d of segSex) {
-        if(dadas >= n) break;
-        const ds = e5ymd(d);
-        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') continue; // já é folga
-        const dw = d.getDay();
-        if(fT[mt][dw]>=1) continue;
-        const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
-        const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
-        if(t1r<1||t2r<1) continue;
-        E5.escala[f.id][ds] = { tipo:'folga' };
-        fT[mt][dw]++;
-        dadas++;
-      }
-      /* fallback sem restrição de turno */
-      for(const d of segSex) {
-        if(dadas >= n) break;
-        const ds = e5ymd(d);
-        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') continue;
-        E5.escala[f.id][ds] = { tipo:'folga' };
-        fT[mt][d.getDay()]++;
-        dadas++;
-      }
-    };
-
     E5.funcs.forEach(f => {
       const domDs = e5ymd(domD);
       const trabalhouDom = !cfg.domFecha && domD.getMonth()===m
         && E5.escala[f.id]?.[domDs]?.tipo !== 'folga';
-      /* trabalhou domingo → 2 folgas em Seg–Sex; senão → 1 folga */
-      darFolgas(f, trabalhouDom ? 2 : 1);
+      /* trabalhou domingo → precisa 2 folgas em Seg–Sex; folgou/fecha → 1 folga */
+      const nFolgas = trabalhouDom ? 2 : 1;
+      const mt = turno[f.id];
+      let dadas = 0;
+
+      /* tenta cada dia em ordem Seg→Sex */
+      for(const d of segSex) {
+        if(dadas >= nFolgas) break;
+        const ds = e5ymd(d);
+        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') { dadas++; continue; } // já era folga
+        /* verifica cobertura: sobra ≥1 T1 e ≥1 T2 após minha folga */
+        const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&E5.escala[ff.id]?.[ds]?.tipo!=='folga').length;
+        const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&E5.escala[ff.id]?.[ds]?.tipo!=='folga').length;
+        if(t1r<1||t2r<1) continue;
+        E5.escala[f.id][ds] = { tipo:'folga' };
+        dadas++;
+      }
+      /* fallback: força folga ignorando restrição de cobertura */
+      for(const d of segSex) {
+        if(dadas >= nFolgas) break;
+        const ds = e5ymd(d);
+        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') { dadas++; continue; }
+        E5.escala[f.id][ds] = { tipo:'folga' };
+        dadas++;
+      }
     });
   });
 
