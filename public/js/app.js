@@ -1086,573 +1086,537 @@ function noFuncs(msg) {
   document.getElementById('page').innerHTML = `<div class="ph"><div><h2>${TABS.find(t => t.k === State.tab).lbl}</h2></div></div><div class="card"><div class="empty"><i class="ti ti-users"></i>${msg}</div></div>`;
 }
 
+
 /* ============================================================
-   TAB: ESCALA 5×2
+   TAB: ESCALA 5×2  —  Calendário Mensal
+   escala[funcId][YYYY-MM-DD] = { tipo:'t1'|'t2'|'folga', ini, fim }
+   Regras:
+     - 5 dias trabalhados por semana (Dom–Sáb)
+     - Domingo fecha → folga automática (conta como 1 das 2 folgas)
+     - Nunca folgar sábado
+     - Folgas preferencialmente Seg/Ter
+     - Sempre ≥1 T1 e ≥1 T2 cobrindo cada dia
+     - Se abre domingo: nunca 2 domingos seguidos para a mesma pessoa
 ============================================================ */
-const E5 = {
-  funcs: [], escala: {}, semanaOffset: 0, lojaId: '',
-  TURNO1: { ini: '10:00', fim: '19:00', interv: 60 },
-  TURNO2: { ini: '13:00', fim: '22:00', interv: 60 },
-  COLORS: ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#D946EF','#EA580C','#16A34A'],
-  // Configuração da loja (carregada do localStorage)
-  cfg: null, // { fechaDomingo, horarios: {0..6: {abre, ini, fim} } }
-};
+const E5 = { funcs:[], escala:{}, mes: new Date(), lojaId:'' };
 
-// Carrega/salva config da loja no localStorage
-function e5LoadCfg() {
-  const key = 'e5cfg_' + E5.lojaId;
-  try {
-    const s = localStorage.getItem(key);
-    if(s) {
-      const cfg = JSON.parse(s);
-      // garante que fechaDomingo existe no objeto salvo
-      if(cfg && typeof cfg.fechaDomingo !== 'undefined') return cfg;
-    }
-  } catch(e) {}
-  // Padrão por loja: Savassi e Itabira fecham domingo
-  const lojaLower = (E5.lojaId || '').toLowerCase();
-  const fechaDomingo = lojaLower.includes('savassi') || lojaLower.includes('itabira');
+const E5_COR = ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#9333EA','#EA580C','#16A34A','#D946EF'];
+const E5_D   = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const e5cor  = n => E5_COR[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%E5_COR.length];
+const e5ini  = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const e5ymd  = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const e5mk   = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+
+function e5Cfg() {
+  const v = id => document.getElementById(id)?.value;
   return {
-    fechaDomingo,
-    t1ini: '10:00', t1fim: '19:00',
-    t2ini: '13:00', t2fim: '22:00',
-    domIni: '14:00', domFim: '20:00',
+    domFecha : (v('e5-dom')||'fecha') === 'fecha',
+    t1ini    : v('e5-t1i') || '10:00',
+    t1fim    : v('e5-t1f') || '19:00',
+    t2ini    : v('e5-t2i') || '13:00',
+    t2fim    : v('e5-t2f') || '22:00',
+    domIni   : v('e5-di')  || '14:00',
+    domFim   : v('e5-df')  || '20:00',
   };
 }
-function e5SaveCfg(cfg) {
-  E5.cfg = cfg;
-  E5.TURNO1 = { ini: cfg.t1ini, fim: cfg.t1fim, interv: 60 };
-  E5.TURNO2 = { ini: cfg.t2ini, fim: cfg.t2fim, interv: 60 };
-  try { localStorage.setItem('e5cfg_' + E5.lojaId, JSON.stringify(cfg)); } catch(e) {}
-}
-const e5avColor = n => E5.COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%E5.COLORS.length];
-const e5initials = n => n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-const e5ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const e5toMin = t => { if(!t)return 0; const[h,m]=t.split(':').map(Number); return h*60+m; };
 
-function e5getSemana() {
-  const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const dow = hoje.getDay();
-  const seg = new Date(hoje);
-  seg.setDate(hoje.getDate() - ((dow+6)%7) + E5.semanaOffset*7);
-  const dias = [];
-  for(let i=0;i<7;i++){ const d=new Date(seg); d.setDate(seg.getDate()+i); dias.push(d); }
-  return dias;
+/* retorna todos os dias do mês como objetos Date */
+function e5DiasMes(mes) {
+  const y = mes.getFullYear(), m = mes.getMonth();
+  const total = new Date(y, m+1, 0).getDate();
+  return Array.from({length:total}, (_,i) => new Date(y, m, i+1));
 }
 
-function e5slotHorario(slot) {
-  if(!slot||slot.tipo==='folga') return null;
-  if(slot.ini&&slot.fim) return {ini:slot.ini,fim:slot.fim};
-  return slot.tipo==='t2'?{ini:E5.TURNO2.ini,fim:E5.TURNO2.fim}:{ini:E5.TURNO1.ini,fim:E5.TURNO1.fim};
+function e5CfgSalvar() {
+  try { localStorage.setItem('e52_'+E5.lojaId, JSON.stringify(e5Cfg())); } catch(e){}
 }
-
-function e5diasTrab(funcId) { return Object.values(E5.escala[funcId]||{}).filter(v=>v&&v.tipo!=='folga').length; }
-function e5folgas(funcId) { return Object.values(E5.escala[funcId]||{}).filter(v=>v&&v.tipo==='folga').length; }
-
-function e5validaInterjornada(funcId, dia, novoTipo, novoIni, novoFim) {
-  const e = E5.escala[funcId]||{};
-  const iniNovo = e5toMin(novoIni||(novoTipo==='t2'?E5.TURNO2.ini:E5.TURNO1.ini));
-  const fimNovo = e5toMin(novoFim||(novoTipo==='t2'?E5.TURNO2.fim:E5.TURNO1.fim));
-  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-  if(dia>0){const ant=e[dia-1];if(ant&&ant.tipo!=='folga'){const h=e5slotHorario(ant);if(h){const fA=e5toMin(h.fim);const diff=iniNovo+(iniNovo<fA?1440:0)-fA;if(diff<660)return{ok:false,msg:`Interjornada: ${Math.floor(diff/60)}h (mín 11h)`};}}}
-  if(dia<6){const prox=e[dia+1];if(prox&&prox.tipo!=='folga'){const h=e5slotHorario(prox);if(h){const iP=e5toMin(h.ini);const diff=iP+(iP<fimNovo?1440:0)-fimNovo;if(diff<660)return{ok:false,msg:`Interjornada dia seguinte: ${Math.floor(diff/60)}h`};}}}
-  return {ok:true};
+function e5CfgCarregar() {
+  try { const s=localStorage.getItem('e52_'+E5.lojaId); if(s) return JSON.parse(s); } catch(e){}
+  return null;
 }
-
-function e5validaFunc(funcId) {
-  const erros=[], avisos=[];
-  const cfg = E5.cfg || e5LoadCfg();
-  const e=E5.escala[funcId]||{};
-  // Conta dias trabalhados e folgas (domingo fechado = folga automática, não conta como erro)
-  let trab=0, folgas=0;
-  for(let d=0;d<7;d++){
-    const slot=e[d];
-    if(!slot||slot.tipo==='folga') folgas++;
-    else trab++;
-  }
-  if(trab!==5) erros.push(`Deve trabalhar 5 dias (atual: ${trab})`);
-  if(folgas!==2) erros.push(`Deve ter 2 folgas (atual: ${folgas})`);
-  if(e[6]&&e[6].tipo==='folga') erros.push('Não pode ter folga no Sábado');
-  for(let d=0;d<7;d++){
-    if(!e[d]||e[d].tipo==='folga') continue;
-    const h=e5slotHorario(e[d]);
-    const r=e5validaInterjornada(funcId,d,e[d].tipo,h?.ini,h?.fim);
-    if(!r.ok) erros.push(r.msg);
-  }
-  const fi=Object.keys(e).filter(k=>e[k]&&e[k].tipo==='folga').map(Number);
-  // Avisos: folgas em Qui/Sex (exceto quando domingo é folga automática)
-  const folgasSeqSex=fi.filter(i=>i>=4&&i<=5);
-  if(folgasSeqSex.length>0 && !fi.includes(0)) avisos.push('Folgas em Qui/Sex (preferível Seg–Qua)');
-  // Folgas não-sequenciais só avisa se não inclui domingo
-  if(fi.length===2 && !fi.includes(0) && Math.abs(fi[0]-fi[1])!==1) avisos.push('Folgas não-sequenciais');
-  return {erros, avisos, ok:erros.length===0};
+function e5CfgAplicar(c) {
+  if(!c) return;
+  const sel = document.getElementById('e5-dom');
+  if(sel){ sel.value = c.domFecha?'fecha':'abre'; e5DomToggle(sel); }
+  const sv = (id,v)=>{ const el=document.getElementById(id); if(el&&v) el.value=v; };
+  sv('e5-t1i',c.t1ini); sv('e5-t1f',c.t1fim);
+  sv('e5-t2i',c.t2ini); sv('e5-t2f',c.t2fim);
+  sv('e5-di',c.domIni); sv('e5-df',c.domFim);
 }
-
-function e5coberturaFaixa(diaIdx, fIni, fFim) {
-  return E5.funcs.filter(f => {
-    const slot=E5.escala[f.id]?.[diaIdx];
-    if(!slot||slot.tipo==='folga') return false;
-    const h=e5slotHorario(slot); if(!h) return false;
-    return e5toMin(h.ini)<e5toMin(fFim) && e5toMin(h.fim)>e5toMin(fIni);
-  }).length;
-}
-
-function e5RenderConfig() {
-  E5.lojaId = State.loja.id;
-  E5.cfg = null;
-  const c = e5LoadCfg();
-  const domFecha = c.fechaDomingo === true;
-  document.getElementById('page').innerHTML = `
-    <div class="ph"><div><h2>Escala 5×2 · Configuração da Loja</h2></div></div>
-    <div class="card cpad" style="margin-bottom:14px">
-      <div class="lbl" style="font-weight:700;color:#2563EB;margin-bottom:6px">T1 — Entrada / Saída</div>
-      <div class="row" style="gap:10px;margin-bottom:14px">
-        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada T1</label><input class="inp" type="time" id="e5c-t1ini" value="${c.t1ini||'10:00'}"></div>
-        <div style="flex:1"><label class="fl" style="font-size:11px">Saída T1</label><input class="inp" type="time" id="e5c-t1fim" value="${c.t1fim||'19:00'}"></div>
-      </div>
-      <div class="lbl" style="font-weight:700;color:#7C3AED;margin-bottom:6px">T2 — Entrada / Saída</div>
-      <div class="row" style="gap:10px;margin-bottom:20px">
-        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada T2</label><input class="inp" type="time" id="e5c-t2ini" value="${c.t2ini||'13:00'}"></div>
-        <div style="flex:1"><label class="fl" style="font-size:11px">Saída T2</label><input class="inp" type="time" id="e5c-t2fim" value="${c.t2fim||'22:00'}"></div>
-      </div>
-      <div style="background:${domFecha?'#dcfce7':'#fee2e2'};border-radius:10px;padding:14px;margin-bottom:14px" id="e5c-dom-box">
-        <div style="font-weight:700;font-size:14px;margin-bottom:10px">🗓️ Domingo</div>
-        <div class="row" style="gap:16px">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:${domFecha?'700':'400'}">
-            <input type="radio" id="e5dom-fecha" name="e5dom" value="fecha" ${domFecha?'checked':''} onchange="document.getElementById('e5c-dom-box').style.background='#dcfce7';document.getElementById('e5c-dom-hrs').style.display='none'">
-            ✅ Loja FECHA — todos folgam
-          </label>
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:${!domFecha?'700':'400'}">
-            <input type="radio" id="e5dom-abre" name="e5dom" value="abre" ${!domFecha?'checked':''} onchange="document.getElementById('e5c-dom-box').style.background='#fee2e2';document.getElementById('e5c-dom-hrs').style.display=''">
-            🔴 Loja ABRE — metade folga
-          </label>
-        </div>
-        <div id="e5c-dom-hrs" style="${domFecha?'display:none':'margin-top:10px'}">
-          <div class="row" style="gap:10px;max-width:280px">
-            <div style="flex:1"><label class="fl" style="font-size:11px">Entrada dom.</label><input class="inp" type="time" id="e5c-domini" value="${c.domIni||'14:00'}"></div>
-            <div style="flex:1"><label class="fl" style="font-size:11px">Saída dom.</label><input class="inp" type="time" id="e5c-domfim" value="${c.domFim||'20:00'}"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <button class="btn p" style="width:100%;font-size:16px;padding:14px" onclick="e5SalvarCfg()">💾 Salvar configuração</button>`;
-}
-
-function e5SalvarCfg() {
-  const fechaEl = document.getElementById('e5dom-fecha');
-  const fechaDomingo = fechaEl ? fechaEl.checked : false;
-  const cfg = {
-    fechaDomingo,
-    t1ini: document.getElementById('e5c-t1ini').value || '10:00',
-    t1fim: document.getElementById('e5c-t1fim').value || '19:00',
-    t2ini: document.getElementById('e5c-t2ini').value || '13:00',
-    t2fim: document.getElementById('e5c-t2fim').value || '22:00',
-    domIni: document.getElementById('e5c-domini')?.value || '14:00',
-    domFim: document.getElementById('e5c-domfim')?.value || '20:00',
-  };
-  e5SaveCfg(cfg);
-  toast('✅ Salvo! Domingo: ' + (fechaDomingo ? 'FECHADO' : 'ABERTO') + ' · T1: ' + cfg.t1ini + '–' + cfg.t1fim + ' · T2: ' + cfg.t2ini + '–' + cfg.t2fim, 'ok');
-  renderEscala5x2();
+function e5DomToggle(sel) {
+  const abre = sel.value==='abre';
+  sel.className = 'e5-sel'+(abre?' aberto':'');
+  document.getElementById('e5-dom-h').style.display = abre?'':'none';
+  e5CfgSalvar();
 }
 
 async function renderEscala5x2() {
+  if(E5.lojaId !== State.loja.id) {
+    E5.funcs=[]; E5.escala={};
+    E5.mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  }
   E5.lojaId = State.loja.id;
-  if(!E5.cfg) E5.cfg = e5LoadCfg();
-  e5SaveCfg(E5.cfg);
 
-  const c = E5.cfg;
-  const domFecha = c.fechaDomingo === true;
   document.getElementById('page').innerHTML = `
-    <div class="ph">
-      <div><h2>Escala 5×2</h2></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-        <select id="e5-dom-sel" style="border:2px solid ${domFecha?'#16a34a':'#dc2626'};border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;background:${domFecha?'#dcfce7':'#fee2e2'};color:${domFecha?'#15803d':'#b91c1c'};cursor:pointer" onchange="e5AplicarDomingo(this.value)">
-          <option value="fecha" ${domFecha?'selected':''}>✅ Fecha domingo</option>
-          <option value="abre" ${!domFecha?'selected':''}>🔴 Abre domingo</option>
-        </select>
-        <button class="btn sm" onclick="e5RenderConfig()"><i class="ti ti-settings"></i> Config horários</button>
-        <button class="btn sm" onclick="e5NavSemana(-1)"><i class="ti ti-chevron-left"></i></button>
-        <span id="e5-semana-titulo" style="font-weight:700;min-width:200px;text-align:center"></span>
-        <button class="btn sm" onclick="e5NavSemana(1)"><i class="ti ti-chevron-right"></i></button>
-        <button class="btn sm" onclick="e5GerarSugestao()"><i class="ti ti-wand"></i> Sugestão</button>
-        <button class="btn p sm" id="e5-btn-salvar" onclick="e5Salvar()" disabled><i class="ti ti-device-floppy"></i> Salvar escala</button>
+  <style>
+    .e5w{display:flex;flex-direction:column;gap:14px}
+    .e5bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 16px;background:var(--surface);border-radius:12px;border:1px solid var(--line2)}
+    .e5bar h2{margin:0;font-size:16px;font-weight:800;flex:1;min-width:120px}
+    .e5cfgr{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+    .e5-sel{border:2px solid #16a34a;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;background:#dcfce7;color:#15803d;cursor:pointer}
+    .e5-sel.aberto{border-color:#dc2626;background:#fee2e2;color:#b91c1c}
+    .e5h{width:70px;border:1px solid var(--line2);border-radius:6px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--ink)}
+    .e5lb{font-size:11px;color:var(--mut);font-weight:600;display:block;margin-bottom:3px}
+    /* grade mensal por funcionário */
+    .e5-cal-wrap{background:var(--surface);border:1px solid var(--line2);border-radius:12px;overflow-x:auto}
+    .e5-cal{border-collapse:collapse;width:100%}
+    .e5-cal th{padding:6px 4px;border-bottom:2px solid var(--line2);text-align:center;font-size:10px;font-weight:800;text-transform:uppercase;white-space:nowrap;min-width:36px}
+    .e5-cal td{padding:2px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);vertical-align:middle}
+    .e5-cal td:last-child{border-right:none}
+    .e5-cal tr:last-child td{border-bottom:none}
+    .e5-cal .th-dom{color:#d97706}
+    .e5-cal .th-sab{color:#2563eb}
+    .e5-fn-col{min-width:130px;padding:6px 10px!important;border-right:2px solid var(--line2)!important}
+    .e5fc{display:flex;align-items:center;gap:7px}
+    .e5av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex-shrink:0}
+    .e5fn{font-size:11px;font-weight:700;line-height:1.2}
+    .e5fi{font-size:9px;color:var(--mut)}
+    /* células do calendário */
+    .e5c{border-radius:5px;width:34px;height:46px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;cursor:pointer;transition:.1s;font-size:9px}
+    .e5c:hover{opacity:.75}
+    .e5c.t1{background:#EFF6FF;border:2px solid #93C5FD;color:#1D4ED8}
+    .e5c.t2{background:#F5F3FF;border:2px solid #C4B5FD;color:#6D28D9}
+    .e5c.folga{background:#F9FAFB;border:1px dashed #D1D5DB;color:#9CA3AF}
+    .e5c.hoje{outline:2px solid var(--bl);outline-offset:1px}
+    .e5c .hr{font-weight:700;font-size:9px;line-height:1.1}
+    .e5c .tp{font-size:8px;opacity:.7;font-weight:800}
+    /* linha de cobertura */
+    .e5-cob td{background:var(--surface2);font-size:9px;text-align:center;padding:2px}
+    .e5-cob .ok{color:#16a34a;font-weight:800}
+    .e5-cob .bad{color:#dc2626;font-weight:800}
+    /* stats */
+    .e5st{display:flex;gap:10px;flex-wrap:wrap}
+    .e5sc{flex:1;min-width:100px;background:var(--surface);border:1px solid var(--line2);border-radius:10px;padding:12px;text-align:center}
+    .e5sc .v{font-size:22px;font-weight:800}.e5sc .l{font-size:11px;color:var(--mut);margin-top:2px}
+    .e5vl{border-radius:10px;padding:12px 16px;font-size:13px;font-weight:600}
+    .e5vl.ok{background:#f0fdf4;border:1px solid #86efac;color:#15803d}
+    .e5vl.err{background:#fef2f2;border:1px solid #fca5a5;color:#991b1b}
+  </style>
+  <div class="e5w">
+    <div class="e5bar">
+      <h2><i class="ti ti-calendar-month"></i> Escala 5×2</h2>
+      <div class="e5cfgr">
+        <div>
+          <span class="e5lb">Domingo</span>
+          <select id="e5-dom" class="e5-sel" onchange="e5DomToggle(this)">
+            <option value="fecha">✅ Fecha</option>
+            <option value="abre">🔴 Abre</option>
+          </select>
+        </div>
+        <div>
+          <span class="e5lb">T1</span>
+          <div style="display:flex;gap:3px">
+            <input id="e5-t1i" type="time" class="e5h" value="10:00" onchange="e5CfgSalvar()">
+            <input id="e5-t1f" type="time" class="e5h" value="19:00" onchange="e5CfgSalvar()">
+          </div>
+        </div>
+        <div>
+          <span class="e5lb">T2</span>
+          <div style="display:flex;gap:3px">
+            <input id="e5-t2i" type="time" class="e5h" value="13:00" onchange="e5CfgSalvar()">
+            <input id="e5-t2f" type="time" class="e5h" value="22:00" onchange="e5CfgSalvar()">
+          </div>
+        </div>
+        <div id="e5-dom-h" style="display:none">
+          <span class="e5lb">Dom. horário</span>
+          <div style="display:flex;gap:3px">
+            <input id="e5-di" type="time" class="e5h" value="14:00" onchange="e5CfgSalvar()">
+            <input id="e5-df" type="time" class="e5h" value="20:00" onchange="e5CfgSalvar()">
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center">
+        <button class="btn sm" onclick="e5NavMes(-1)"><i class="ti ti-chevron-left"></i></button>
+        <span id="e5-tit" style="font-weight:700;font-size:14px;min-width:160px;text-align:center"></span>
+        <button class="btn sm" onclick="e5NavMes(1)"><i class="ti ti-chevron-right"></i></button>
+        <button class="btn sm" onclick="e5Sugestao()"><i class="ti ti-wand"></i> Sugestão</button>
+        <button class="btn p sm" id="e5-salvar" disabled onclick="e5Salvar()"><i class="ti ti-device-floppy"></i> Salvar</button>
       </div>
     </div>
-    <div class="row" style="gap:10px;margin-bottom:14px;flex-wrap:wrap">
-      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Colaboradores</div><div class="mono" style="font-size:22px;font-weight:700" id="e5-rs-colab">0</div></div>
-      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Prontos</div><div class="mono" style="font-size:22px;font-weight:700;color:var(--gr)" id="e5-rs-prontos">0</div></div>
-      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Alertas</div><div class="mono" style="font-size:22px;font-weight:700;color:var(--rd)" id="e5-rs-alertas">0</div></div>
-      <div class="card cpad" style="flex:1;min-width:120px;text-align:center"><div class="lbl mut" style="font-size:11px">Cobertura mín.</div><div class="mono" style="font-size:22px;font-weight:700" id="e5-rs-cob">—</div></div>
+    <div class="e5st">
+      <div class="e5sc"><div class="v" id="e5s-n">0</div><div class="l">Colaboradores</div></div>
+      <div class="e5sc"><div class="v" id="e5s-ok" style="color:#16a34a">0</div><div class="l">Semanas OK</div></div>
+      <div class="e5sc"><div class="v" id="e5s-al" style="color:#dc2626">0</div><div class="l">Alertas</div></div>
     </div>
-    <div style="background:var(--surface);border:1px solid var(--line2);border-radius:10px;overflow-x:auto;margin-bottom:14px">
-      <table id="e5-grade" style="border-collapse:collapse;width:100%;min-width:700px"></table>
-    </div>
-    <div id="e5-valid-wrap"></div>
-    <div style="background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:14px;margin-top:4px">
-      <div class="row" style="gap:16px;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#EFF6FF;border:2px solid #93C5FD"></div><span style="font-size:12px;font-weight:700;color:#2563EB">T1 · ${c.t1ini}–${c.t1fim}</span></div>
-        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F5F3FF;border:2px solid #C4B5FD"></div><span style="font-size:12px;font-weight:700;color:#7C3AED">T2 · ${c.t2ini}–${c.t2fim}</span></div>
-        <div style="display:flex;align-items:center;gap:8px"><div style="width:14px;height:14px;border-radius:4px;background:#F9FAFB;border:1px solid #E5E7EB"></div><span style="font-size:12px;color:var(--mut)">Folga</span></div>
-        <div style="flex:1"></div>
-        <span style="font-size:11.5px;color:var(--mut)">Clique em qualquer célula para editar</span>
-      </div>
-    </div>`;
+    <div class="e5-cal-wrap"><table class="e5-cal" id="e5-grade"></table></div>
+    <div id="e5-vld"></div>
+  </div>`;
 
-  if(!E5.funcs.length || E5.lojaId !== State.loja.id) {
-    try {
-      E5.funcs = await getFuncs(State.loja.id);
-      E5.funcs.forEach(f => { if(!E5.escala[f.id]) E5.escala[f.id] = {}; });
-    } catch(err) { toast('Erro ao carregar funcionários: ' + err.message, 'err'); }
-  }
-  e5RenderGrade();
-}
-
-function e5AplicarDomingo(val) {
-  if(!E5.cfg) E5.cfg = e5LoadCfg();
-  E5.cfg.fechaDomingo = (val === 'fecha');
-  e5SaveCfg(E5.cfg);
-  // atualiza visual do select
-  const sel = document.getElementById('e5-dom-sel');
-  if(sel) {
-    sel.style.borderColor = E5.cfg.fechaDomingo ? '#16a34a' : '#dc2626';
-    sel.style.background  = E5.cfg.fechaDomingo ? '#dcfce7' : '#fee2e2';
-    sel.style.color       = E5.cfg.fechaDomingo ? '#15803d' : '#b91c1c';
-  }
-  toast('Domingo: ' + (E5.cfg.fechaDomingo ? 'FECHADO — todos folgam' : 'ABERTO — metade folga'), 'ok');
-}
-
-function e5NavSemana(dir) { E5.semanaOffset += dir; e5RenderGrade(); }
-
-function e5RenderGrade() {
-  const dias = e5getSemana();
-  const hoje = e5ymd(new Date());
-  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-
-  // título
-  const opts = {day:'2-digit',month:'short'};
-  const tit = document.getElementById('e5-semana-titulo');
-  if(tit) tit.textContent = `${dias[0].toLocaleDateString('pt-BR',opts)} – ${dias[6].toLocaleDateString('pt-BR',opts)}`;
+  e5CfgAplicar(e5CfgCarregar());
 
   if(!E5.funcs.length) {
-    const gr = document.getElementById('e5-grade');
-    if(gr) gr.innerHTML = `<tr><td style="padding:30px;text-align:center;color:var(--mut)">Nenhum colaborador. Acesse a aba Funcionários para cadastrar.</td></tr>`;
+    try {
+      E5.funcs = await getFuncs(State.loja.id);
+      E5.funcs.forEach(f => { if(!E5.escala[f.id]) E5.escala[f.id]={}; });
+    } catch(e) { toast('Erro ao carregar: '+e.message,'err'); return; }
+  }
+
+  e5Grade();
+}
+
+function e5NavMes(dir) {
+  E5.mes = new Date(E5.mes.getFullYear(), E5.mes.getMonth()+dir, 1);
+  e5Grade();
+}
+
+/* ---- RENDER GRADE MENSAL ---- */
+function e5Grade() {
+  const tit = document.getElementById('e5-tit');
+  if(tit) { const s=E5.mes.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}); tit.textContent=s.charAt(0).toUpperCase()+s.slice(1); }
+
+  const gr = document.getElementById('e5-grade');
+  if(!gr) return;
+  if(!E5.funcs.length) {
+    gr.innerHTML = `<tr><td style="padding:30px;text-align:center;color:var(--mut)">Nenhum colaborador cadastrado.</td></tr>`;
     return;
   }
 
-  // cabeçalho
-  const ths = dias.map((d,i) => {
-    const dow = d.getDay(); const isHoje = e5ymd(d) === hoje;
-    const cor = dow===0?'var(--am)':dow===6?'var(--bl)':'var(--ink)';
-    return `<th style="padding:10px 6px;border-bottom:2px solid var(--line2);text-align:center;min-width:88px;background:var(--surface)">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:${cor};opacity:.7">${DOW5[dow]}</div>
-      <div style="font-size:${isHoje?'15':'14'}px;font-weight:800;color:${isHoje?'var(--bl)':cor};${isHoje?'background:var(--bl);color:#fff;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;':''}">${d.getDate()}</div>
-    </th>`;
+  const dias = e5DiasMes(E5.mes);
+  const hj   = e5ymd(new Date());
+
+  /* cabeçalho: nome-col + 1 col por dia */
+  const thDias = dias.map(d => {
+    const dw = d.getDay();
+    const cls = dw===0?'th-dom':dw===6?'th-sab':'';
+    const isHj = e5ymd(d)===hj;
+    const bg = isHj ? 'background:var(--bl);color:#fff;border-radius:4px;padding:1px 3px' : '';
+    return `<th class="${cls}"><div>${E5_D[dw]}</div><div style="${bg}">${d.getDate()}</div></th>`;
   }).join('');
 
-  // linhas
-  const rows = E5.funcs.map(f => {
-    const e = E5.escala[f.id] || {};
-    const v = e5validaFunc(f.id);
-    const cells = dias.map((d,i) => {
-      const slot = e[i] || {tipo:'t1'};
-      const isSab = d.getDay() === 6;
-      let bg,brd,cor;
-      if(slot.tipo==='folga'){
-        bg=isSab?'#FEF2F2':'#F9FAFB'; brd=isSab?'#FECACA':'#E5E7EB'; cor=isSab?'#DC2626':'#9CA3AF';
-      } else if(slot.tipo==='t2'){
-        bg='#F5F3FF';brd='#C4B5FD';cor='#7C3AED';
-      } else {
-        bg='#EFF6FF';brd='#93C5FD';cor='#2563EB';
-      }
-      const h = e5slotHorario(slot);
-      const isCustom = h&&slot.ini&&slot.fim&&(slot.ini!==E5.TURNO1.ini||slot.fim!==E5.TURNO1.fim)&&(slot.ini!==E5.TURNO2.ini||slot.fim!==E5.TURNO2.fim);
-      const inner = slot.tipo==='folga'
-        ? `<div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:${cor}">Folga</div>`
-        : `<div style="font-family:monospace;font-size:11px;font-weight:600;color:${cor};line-height:1.3">${h.ini}<br>${h.fim}</div>
-           <div style="font-size:9px;font-weight:800;text-transform:uppercase;color:${cor}">${slot.tipo==='t2'?'T2':'T1'}${isCustom?' ✏️':''}</div>`;
-      return `<td style="padding:2px;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2)">
-        <div onclick="e5OpenModal('${f.id}',${i},'${e5ymd(d)}')" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;cursor:pointer;border-radius:8px;background:${bg};border:2px solid ${brd};margin:3px;transition:.12s" onmouseover="this.style.filter='brightness(.92)'" onmouseout="this.style.filter=''">${inner}</div>
-      </td>`;
+  /* linhas por funcionário */
+  const linhas = E5.funcs.map(f => {
+    const cor = e5cor(f.nome);
+    const ab  = e5ini(f.nome);
+    const semOk = e5ValidMes(f.id);
+    const cells = dias.map(d => {
+      const ds = e5ymd(d);
+      const s  = E5.escala[f.id]?.[ds];
+      const isHj = ds===hj;
+      let cls='folga', html='<span style="font-size:8px;opacity:.6">F</span>';
+      if(s?.tipo==='t1'){ cls='t1'; html=`<span class="hr">${s.ini}<br>${s.fim}</span><span class="tp">T1</span>`; }
+      else if(s?.tipo==='t2'){ cls='t2'; html=`<span class="hr">${s.ini}<br>${s.fim}</span><span class="tp">T2</span>`; }
+      return `<td><div class="e5c ${cls}${isHj?' hoje':''}" onclick="e5Click('${f.id}','${ds}')">${html}</div></td>`;
     }).join('');
-    const dTrab = e5diasTrab(f.id);
-    const statusIco = v.ok ? '✅' : v.erros.length ? '❌' : '⚠️';
+
     return `<tr>
-      <td style="padding:8px 10px;border-right:2px solid var(--line2);border-bottom:1px solid var(--line2);background:var(--surface);position:sticky;left:0;z-index:5;min-width:150px">
-        <div style="display:flex;align-items:center;gap:8px">
-          <div style="width:30px;height:30px;border-radius:9px;background:${e5avColor(f.nome)};display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;color:#fff;flex-shrink:0">${e5initials(f.nome)}</div>
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.nome.split(' ')[0])}</div>
-            <div style="font-size:10px;color:var(--mut)">${dTrab}/5 dias</div>
+      <td class="e5-fn-col">
+        <div class="e5fc">
+          <div class="e5av" style="background:${cor}">${ab}</div>
+          <div>
+            <div class="e5fn">${f.nome}</div>
+            <div class="e5fi">${semOk.erros===0?'✅ Mês OK':'❌ '+semOk.erros+' semana(s)'}</div>
           </div>
-          <span style="font-size:14px">${statusIco}</span>
         </div>
-      </td>${cells}
-    </tr>`;
+      </td>${cells}</tr>`;
   }).join('');
 
-  // cobertura
-  const faixas = [
-    {label:'10–13h',ini:'10:00',fim:'13:00'},
-    {label:'13–19h',ini:'13:00',fim:'19:00'},
-    {label:'19–22h',ini:'19:00',fim:'22:00'},
-  ];
-  const tfoot = faixas.map(fx => {
-    const cells = dias.map((_,i) => {
-      const n = e5coberturaFaixa(i,fx.ini,fx.fim);
-      const bg = n>=3?'#ECFDF5':n===2?'#FFFBEB':n===1?'#FEF2F2':'#F9FAFB';
-      const cor = n>=3?'#059669':n===2?'#D97706':n===1?'#DC2626':'#9CA3AF';
-      return `<td style="border-right:1px solid var(--line2);text-align:center;padding:5px 2px;background:${bg}">
-        <div style="font-size:11px;font-weight:800;color:${cor}">${n}</div>
-        <div style="height:4px;border-radius:999px;background:${cor};opacity:.3;margin:3px auto;width:60%"></div>
-      </td>`;
-    }).join('');
-    return `<tr>
-      <td style="padding:4px 10px;font-size:10px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;background:var(--surface);position:sticky;left:0;z-index:5;border-top:1px solid var(--line2)">${fx.label}</td>
-      ${cells}
-    </tr>`;
+  /* linha de cobertura */
+  const cobCells = dias.map(d => {
+    const ds = e5ymd(d);
+    const t1 = E5.funcs.filter(f=>E5.escala[f.id]?.[ds]?.tipo==='t1').length;
+    const t2 = E5.funcs.filter(f=>E5.escala[f.id]?.[ds]?.tipo==='t2').length;
+    return `<td><div class="${t1>=1?'ok':'bad'}">${t1}</div><div style="font-size:8px;opacity:.6">T1</div><div class="${t2>=1?'ok':'bad'}" style="margin-top:1px">${t2}</div><div style="font-size:8px;opacity:.6">T2</div></td>`;
   }).join('');
 
-  const grade = document.getElementById('e5-grade');
-  if(grade) grade.innerHTML = `
-    <thead><tr>
-      <th style="padding:10px;border-bottom:2px solid var(--line2);background:var(--surface);position:sticky;left:0;z-index:10;min-width:150px;text-align:left"><span style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--mut)">Colaborador</span></th>
-      ${ths}
-    </tr></thead>
-    <tbody>${rows}</tbody>
-    <tfoot>${tfoot}</tfoot>`;
+  gr.innerHTML = `
+    <thead><tr><th class="e5-fn-col" style="text-align:left">Colaborador</th>${thDias}</tr></thead>
+    <tbody>${linhas}</tbody>
+    <tfoot><tr class="e5-cob"><td style="padding:4px 10px;font-size:10px;font-weight:700;color:var(--mut)">Cobertura</td>${cobCells}</tr></tfoot>`;
 
-  // resumo
-  const prontos = E5.funcs.filter(f=>e5validaFunc(f.id).ok).length;
-  const alertas = E5.funcs.length - prontos;
-  const e5rc = document.getElementById('e5-rs-colab'); if(e5rc) e5rc.textContent = E5.funcs.length;
-  const e5rp = document.getElementById('e5-rs-prontos'); if(e5rp) e5rp.textContent = prontos;
-  const e5ra = document.getElementById('e5-rs-alertas'); if(e5ra) e5ra.textContent = alertas;
-  const cobOk = dias.filter((_,i)=>E5.funcs.filter(f=>{const s=E5.escala[f.id]?.[i];return !s||s.tipo!=='folga';}).length>=2).length;
-  const e5rcob = document.getElementById('e5-rs-cob'); if(e5rcob){ e5rcob.textContent=`${cobOk}/7`; e5rcob.style.color=cobOk===7?'var(--gr)':cobOk>=5?'var(--am)':'var(--rd)'; }
-
-  // validação
-  e5RenderValidacao();
-
-  // botão salvar
-  const tudoOk = E5.funcs.length>0 && E5.funcs.every(f=>e5validaFunc(f.id).ok);
-  const btn = document.getElementById('e5-btn-salvar'); if(btn) btn.disabled = !tudoOk;
+  e5Stats();
 }
 
-function e5RenderValidacao() {
-  const wrap = document.getElementById('e5-valid-wrap'); if(!wrap) return;
-  if(!E5.funcs.length){ wrap.innerHTML=''; return; }
-  const problemas = E5.funcs.map(f=>({...e5validaFunc(f.id),nome:f.nome.split(' ')[0]})).filter(v=>!v.ok||v.avisos.length);
-  if(!problemas.length){
-    wrap.innerHTML=`<div class="card cpad" style="margin-bottom:14px;border-color:var(--gr)"><span style="color:var(--gr);font-weight:700"><i class="ti ti-circle-check"></i> Escala válida — pode salvar!</span></div>`;
-    return;
-  }
-  const items = problemas.map(p=>`<div style="margin-bottom:8px"><b style="font-size:12px">${esc(p.nome)}</b>
-    <ul style="list-style:none;padding:0;margin:3px 0 0;display:flex;flex-direction:column;gap:2px">
-      ${p.erros.map(e=>`<li style="font-size:12px;color:var(--rd)">❌ ${esc(e)}</li>`).join('')}
-      ${p.avisos.map(a=>`<li style="font-size:12px;color:var(--am)">⚠️ ${esc(a)}</li>`).join('')}
-    </ul></div>`).join('');
-  wrap.innerHTML=`<div class="card cpad" style="margin-bottom:14px;border-color:var(--rd)"><b style="color:var(--rd)"><i class="ti ti-alert-triangle"></i> Corrija antes de salvar</b><div style="margin-top:8px">${items}</div></div>`;
+/* ---- VALIDAÇÃO POR SEMANA ---- */
+/*
+  Para cada semana do mês (Dom–Sáb):
+  - Se a loja fecha domingo: 6 dias úteis, deve trabalhar 5 (1 folga em Seg–Sex, não Sáb)
+  - Se a loja abre domingo: 7 dias, deve trabalhar 5 (2 folgas: domingo conta como 1, mais 1 em Seg–Sex)
+  - Nunca folgar sábado
+*/
+function e5Semanas(mes) {
+  /* Retorna array de semanas; cada semana é array de Dates Dom→Sáb dentro do mês */
+  const dias = e5DiasMes(mes);
+  const semanas = [];
+  let sem = [];
+  dias.forEach(d => {
+    if(d.getDay()===0 && sem.length) { semanas.push(sem); sem=[]; }
+    sem.push(d);
+  });
+  if(sem.length) semanas.push(sem);
+  return semanas;
 }
 
-let _e5mFunc, _e5mDia, _e5mDate, _e5mTipo = 't1';
-function e5OpenModal(funcId, diaIdx, dateStr) {
-  _e5mFunc=funcId; _e5mDia=diaIdx; _e5mDate=dateStr;
-  const func = E5.funcs.find(f=>f.id===funcId);
-  const slot = E5.escala[funcId]?.[diaIdx] || {tipo:'t1'};
-  const h = e5slotHorario(slot);
-  const iniVal = h?h.ini:(slot.tipo==='t2'?E5.TURNO2.ini:E5.TURNO1.ini);
-  const fimVal = h?h.fim:(slot.tipo==='t2'?E5.TURNO2.fim:E5.TURNO1.fim);
-  _e5mTipo = slot.tipo==='folga'?'folga':slot.tipo;
-  const dow = new Date(dateStr.replace(/-/g,'/')).getDay();
-  const DOW5 = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-  openModal(
-    `${esc(func.nome.split(' ')[0])} · ${DOW5[dow]}, ${new Date(dateStr.replace(/-/g,'/')).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})}`,
-    `<div class="row" style="gap:6px;margin-bottom:4px">
-      <button id="e5m-trab" class="btn${slot.tipo!=='folga'?' p':''}" onclick="e5SetModalTipo('trab')" style="flex:1">Trabalha</button>
-      <button id="e5m-folga" class="btn${slot.tipo==='folga'?' p':''}" onclick="e5SetModalTipo('folga')" style="flex:1">Folga</button>
-    </div>
-    <div id="e5m-turno-wrap" style="${slot.tipo==='folga'?'display:none':''}">
-      <label class="fl" style="margin-top:6px">Sugestão de turno</label>
-      <div class="row" style="gap:6px;margin-bottom:10px">
-        <button id="e5m-t1" class="btn${slot.tipo==='t1'?' p':''}" onclick="e5SetModalTurno('t1')" style="flex:1">T1 · 10:00–19:00</button>
-        <button id="e5m-t2" class="btn${slot.tipo==='t2'?' p':''}" onclick="e5SetModalTurno('t2')" style="flex:1">T2 · 13:00–22:00</button>
-      </div>
-      <label class="fl">Horário personalizado</label>
-      <div class="row" style="gap:10px">
-        <div style="flex:1"><label class="fl" style="font-size:11px">Entrada</label><input class="inp" type="time" id="e5m-ini" value="${iniVal}" oninput="e5CheckWarn()"></div>
-        <div style="flex:1"><label class="fl" style="font-size:11px">Saída</label><input class="inp" type="time" id="e5m-fim" value="${fimVal}" oninput="e5CheckWarn()"></div>
-      </div>
-      <p class="mut" style="font-size:11px;margin-top:5px">Clique em T1 ou T2 para preencher, ou edite manualmente.</p>
-    </div>
-    <div id="e5m-warn" style="display:none;background:var(--am-soft,#FFFBEB);border:1px solid #FDE68A;border-radius:7px;padding:9px 12px;font-size:12px;color:var(--am);font-weight:600;margin-top:4px"></div>`,
-    [{lbl:'Cancelar',cls:'',fn:'closeModal()'},{lbl:'Confirmar',cls:'p',fn:'e5SaveModal()'}]
-  );
+function e5ValidSemana(funcId, semana) {
+  const cfg = e5Cfg();
+  /* semana = array de Dates (pode começar no meio: ex: primeira semana de Dez começa na Ter) */
+  const slots = semana.map(d => ({ d, ds:e5ymd(d), s: E5.escala[funcId]?.[e5ymd(d)] }));
+
+  /* sábado não pode ser folga */
+  const sab = slots.find(x => x.d.getDay()===6);
+  if(sab && (!sab.s || sab.s.tipo==='folga')) return { ok:false, msg:'Sáb sem turno' };
+
+  /* conta dias úteis desta semana (para o mês) e dias trabalhados */
+  const temDom = slots.some(x => x.d.getDay()===0);
+  const domFecha = cfg.domFecha;
+
+  /* dias que contam como "dias úteis" para a regra 5×2 */
+  const uteis = slots.filter(x => !(x.d.getDay()===0 && domFecha));
+  const trabalhados = uteis.filter(x => x.s && x.s.tipo!=='folga').length;
+  const totalUteis  = uteis.length;
+
+  /* se a semana tem menos de 6 dias úteis (semana incompleta no início/fim do mês), relaxa */
+  if(totalUteis < 6) return { ok:true, msg:'' };
+
+  /* semana completa: deve trabalhar exatamente 5 dias úteis */
+  if(trabalhados !== 5) return { ok:false, msg:`${trabalhados}/5 dias` };
+
+  /* se abre domingo e tem domingo na semana: não pode ter trabalhado 2 domingos seguidos */
+  /* (verificado no e5ValidMes) */
+
+  return { ok:true, msg:'' };
 }
-function e5SetModalTipo(tipo) {
-  const isFolga = tipo==='folga';
-  _e5mTipo = isFolga?'folga':(_e5mTipo==='folga'?'t1':_e5mTipo);
-  const bt=document.getElementById('e5m-trab'); if(bt) bt.className='btn'+(isFolga?'':' p');
-  const bf=document.getElementById('e5m-folga'); if(bf) bf.className='btn'+(isFolga?' p':'');
-  const tw=document.getElementById('e5m-turno-wrap'); if(tw) tw.style.display=isFolga?'none':'';
-  e5CheckWarn();
-}
-function e5SetModalTurno(t) {
-  _e5mTipo=t;
-  const t1=document.getElementById('e5m-t1'); if(t1) t1.className='btn'+(t==='t1'?' p':'');
-  const t2=document.getElementById('e5m-t2'); if(t2) t2.className='btn'+(t==='t2'?' p':'');
-  const turno=t==='t2'?E5.TURNO2:E5.TURNO1;
-  const ini=document.getElementById('e5m-ini'); if(ini) ini.value=turno.ini;
-  const fim=document.getElementById('e5m-fim'); if(fim) fim.value=turno.fim;
-  e5CheckWarn();
-}
-function e5CheckWarn() {
-  const wEl = document.getElementById('e5m-warn'); if(!wEl) return;
-  if(_e5mTipo==='folga'){
-    const dow=new Date(_e5mDate.replace(/-/g,'/')).getDay();
-    if(dow===6){wEl.style.display='';wEl.textContent='⚠️ Folga no Sábado não permitida';return;}
-  } else {
-    const ini=document.getElementById('e5m-ini')?.value;
-    const fim=document.getElementById('e5m-fim')?.value;
-    if(ini&&fim){
-      if(e5toMin(fim)<=e5toMin(ini)){wEl.style.display='';wEl.textContent='⚠️ Saída deve ser após a entrada';return;}
-      const r=e5ValidaInterjornada(_e5mFunc,_e5mDia,_e5mTipo,ini,fim);
-      if(!r.ok){wEl.style.display='';wEl.textContent='⚠️ '+r.msg;return;}
+
+function e5ValidMes(funcId) {
+  const cfg = e5Cfg();
+  const semanas = e5Semanas(E5.mes);
+  let erros = 0;
+  semanas.forEach(s => { if(!e5ValidSemana(funcId,s).ok) erros++; });
+
+  /* regra domingos seguidos (só se abre domingo) */
+  if(!cfg.domFecha) {
+    const dias = e5DiasMes(E5.mes);
+    const doms = dias.filter(d=>d.getDay()===0);
+    for(let i=1; i<doms.length; i++) {
+      const ds1 = e5ymd(doms[i-1]);
+      const ds2 = e5ymd(doms[i]);
+      const s1  = E5.escala[funcId]?.[ds1];
+      const s2  = E5.escala[funcId]?.[ds2];
+      const trab1 = s1 && s1.tipo!=='folga';
+      const trab2 = s2 && s2.tipo!=='folga';
+      if(trab1 && trab2) erros++;
     }
   }
-  wEl.style.display='none';
-}
-function e5ValidaInterjornada(funcId, dia, tipo, ini, fim) { return e5validaInterjornada(funcId, dia, tipo, ini, fim); }
-function e5SaveModal() {
-  if(!E5.escala[_e5mFunc]) E5.escala[_e5mFunc]={};
-  if(_e5mTipo==='folga'){
-    E5.escala[_e5mFunc][_e5mDia]={tipo:'folga'};
-  } else {
-    const ini=document.getElementById('e5m-ini')?.value;
-    const fim=document.getElementById('e5m-fim')?.value;
-    const isT1=(ini===E5.TURNO1.ini&&fim===E5.TURNO1.fim);
-    const isT2=(ini===E5.TURNO2.ini&&fim===E5.TURNO2.fim);
-    const tipo=isT2?'t2':isT1?'t1':_e5mTipo;
-    E5.escala[_e5mFunc][_e5mDia]={tipo,ini,fim};
-  }
-  closeModal(); e5RenderGrade();
+  return { erros };
 }
 
-function e5GerarSugestao(silencioso=false) {
-  if(!E5.funcs.length){toast('Carregue os colaboradores primeiro','warn');return;}
-  const n = E5.funcs.length;
-  if(!E5.cfg) E5.cfg = e5LoadCfg();
-  const cfg = E5.cfg;
+function e5Stats() {
+  if(!E5.funcs.length) return;
+  const resultados = E5.funcs.map(f => e5ValidMes(f.id));
+  const oks = resultados.filter(r=>r.erros===0).length;
+  const totalErros = resultados.reduce((a,r)=>a+r.erros,0);
+  document.getElementById('e5s-n').textContent  = E5.funcs.length;
+  document.getElementById('e5s-ok').textContent = oks;
+  document.getElementById('e5s-al').textContent = totalErros;
 
-  /* ----------------------------------------------------------------
-     REGRAS:
-     1. Sábado (6): ninguém folga jamais
-     2. Loja fecha domingo: todos folgam domingo → só precisam de 1 folga extra (Seg ou Ter)
-     3. Loja abre domingo: índices pares folgam domingo com horário especial; ímpares trabalham domingo
-        → todos precisam de 1 folga extra (Seg ou Ter)
-     4. Folga extra: distribuída uma por dia, preferência Seg > Ter > Qua > Qui > Sex
-     5. Nunca deixar um dia sem ao menos 1 T1 E 1 T2 trabalhando
-  ---------------------------------------------------------------- */
-
-  // 1. Turno base: alterna T1/T2
-  const turnoBase = {};
-  E5.funcs.forEach((f,i) => { turnoBase[f.id] = i%2===0 ? 't1' : 't2'; });
-  // garante que há pelo menos 1 T1 e 1 T2
-  if(!E5.funcs.some(f=>turnoBase[f.id]==='t1') && n>0) turnoBase[E5.funcs[0].id]='t1';
-  if(!E5.funcs.some(f=>turnoBase[f.id]==='t2') && n>1) turnoBase[E5.funcs[1].id]='t2';
-
-  // 2. Monta escala: todos trabalham por padrão
-  // esc[funcId][dia 0..6] = 'folga' | 'trabalha'
-  const esc = {};
-  E5.funcs.forEach(f => { esc[f.id] = {}; for(let d=0;d<7;d++) esc[f.id][d]='trabalha'; });
-
-  // 3. Aplica domingo
-  if(cfg.fechaDomingo === true) {
-    E5.funcs.forEach(f => { esc[f.id][0] = 'folga'; });
+  const vd = document.getElementById('e5-vld');
+  if(!vd) return;
+  if(totalErros===0) {
+    vd.innerHTML = `<div class="e5vl ok">✅ Escala do mês válida — pode salvar!</div>`;
+    const b = document.getElementById('e5-salvar'); if(b) b.disabled=false;
   } else {
-    // Pares folgam domingo, ímpares trabalham com horário especial
-    E5.funcs.forEach((f,i) => { if(i%2===0) esc[f.id][0]='folga'; });
+    const lista = E5.funcs.map(f => {
+      const r = e5ValidMes(f.id);
+      if(r.erros===0) return '';
+      return `<div style="margin-top:5px"><b>${f.nome}</b>: ${r.erros} semana(s) com problema</div>`;
+    }).filter(Boolean).join('');
+    vd.innerHTML = `<div class="e5vl err"><b>⚠️ Corrija antes de salvar</b>${lista}</div>`;
+    const b = document.getElementById('e5-salvar'); if(b) b.disabled=true;
   }
+}
 
-  // 4. Distribui 1 folga extra por func em Seg–Sex
-  //    Regra: máx 1 T1 E máx 1 T2 folgando por dia → nunca deixa dia descoberto
-  const folgaPorDia = { t1: Array(7).fill(0), t2: Array(7).fill(0) };
-  const ORDEM = [1,2,3,4,5];
+/* ---- EDIÇÃO: CLIQUE NA CÉLULA ---- */
+function e5Click(funcId, ds) {
+  const cfg = e5Cfg();
+  const d   = new Date(ds+'T12:00:00');
+  const dw  = d.getDay();
+  const atual = E5.escala[funcId]?.[ds] || { tipo:'folga' };
+  let prox;
+  /* domingo com loja fechada: só folga, não edita */
+  if(dw===0 && cfg.domFecha) return;
+  if(atual.tipo==='folga')    prox = { tipo:'t1', ini:cfg.t1ini, fim:cfg.t1fim };
+  else if(atual.tipo==='t1') prox = { tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim };
+  else                        prox = { tipo:'folga' };
+  /* domingo que abre: usa horário especial de domingo */
+  if(dw===0 && !cfg.domFecha && prox.tipo!=='folga') {
+    prox.ini = cfg.domIni; prox.fim = cfg.domFim;
+  }
+  if(!E5.escala[funcId]) E5.escala[funcId]={};
+  E5.escala[funcId][ds] = prox;
+  e5Grade();
+}
 
+/* ---- SUGESTÃO AUTOMÁTICA MENSAL ---- */
+function e5Sugestao() {
+  if(!E5.funcs.length) { toast('Sem colaboradores','warn'); return; }
+  const cfg = e5Cfg();
+
+  /* turno fixo por posição na lista */
+  const turno = {};
+  E5.funcs.forEach((f,i) => { turno[f.id] = i%2===0 ? 't1' : 't2'; });
+
+  const semanas = e5Semanas(E5.mes);
+
+  /* limpa escala do mês */
   E5.funcs.forEach(f => {
-    const meuTurno = turnoBase[f.id];
-    let escolhido = null;
-    for(const d of ORDEM){
-      // Já tem 1 do meu turno folgando nesse dia → pula
-      if(folgaPorDia[meuTurno][d] >= 1) continue;
-      // Precisa restar pelo menos 1 T1 E 1 T2 trabalhando após minha folga
-      const t1rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t1' && ff.id!==f.id && esc[ff.id][d]!=='folga').length;
-      const t2rest = E5.funcs.filter(ff=>turnoBase[ff.id]==='t2' && ff.id!==f.id && esc[ff.id][d]!=='folga').length;
-      if(t1rest < 1 || t2rest < 1) continue;
-      escolhido = d; break;
-    }
-    // Fallback: se não achou dia ideal, usa qualquer dia que ainda tenha alguém
-    if(!escolhido) {
-      for(const d of ORDEM){
-        if(esc[f.id][d]==='folga') continue;
-        const rest = E5.funcs.filter(ff=>ff.id!==f.id && esc[ff.id][d]!=='folga');
-        if(rest.length >= 2){ escolhido = d; break; }
-      }
-    }
-    if(!escolhido) escolhido = 3; // último recurso
-    esc[f.id][escolhido] = 'folga';
-    folgaPorDia[meuTurno][escolhido]++;
+    if(!E5.escala[f.id]) E5.escala[f.id]={};
+    e5DiasMes(E5.mes).forEach(d => { E5.escala[f.id][e5ymd(d)] = { tipo:'folga' }; });
   });
 
-  // 5. Converte para E5.escala com horários reais
-  E5.funcs.forEach(f => {
-    E5.escala[f.id] = {};
-    for(let d=0;d<7;d++){
-      if(esc[f.id][d]==='folga'){
-        E5.escala[f.id][d] = {tipo:'folga'};
-      } else if(d===0 && !cfg.fechaDomingo){
-        // domingo especial
-        E5.escala[f.id][d] = {tipo:'t1', ini:cfg.domIni, fim:cfg.domFim};
-      } else if(turnoBase[f.id]==='t2'){
-        E5.escala[f.id][d] = {tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim};
-      } else {
-        E5.escala[f.id][d] = {tipo:'t1', ini:cfg.t1ini, fim:cfg.t1fim};
+  /* controla último domingo trabalhado por funcionário (para regra 2 domingos seguidos) */
+  const ultimoDom = {}; // funcId → Date do último domingo trabalhado
+  E5.funcs.forEach(f => { ultimoDom[f.id] = null; });
+
+  semanas.forEach(semana => {
+    /* Para cada semana, distribui turnos e folgas */
+    const cfg2 = e5Cfg(); // relê sempre do DOM
+    const temDom = semana.some(d=>d.getDay()===0);
+    const domD   = semana.find(d=>d.getDay()===0);
+    const sabD   = semana.find(d=>d.getDay()===6);
+    const semUteis = semana.filter(d => !(d.getDay()===0 && cfg2.domFecha)); // dias que "contam"
+
+    /* Semana incompleta (< 6 dias úteis): preenche todos como trabalha */
+    if(semUteis.length < 6) {
+      semUteis.forEach(d => {
+        const ds = e5ymd(d);
+        E5.funcs.forEach(f => {
+          const dw = d.getDay();
+          if(dw===0 && cfg2.domFecha) { E5.escala[f.id][ds]={ tipo:'folga' }; return; }
+          const t = turno[f.id];
+          const ini = dw===0 ? cfg2.domIni : (t==='t2'?cfg2.t2ini:cfg2.t1ini);
+          const fim = dw===0 ? cfg2.domFim : (t==='t2'?cfg2.t2fim:cfg2.t1fim);
+          E5.escala[f.id][ds] = { tipo:t, ini, fim };
+        });
+      });
+      return;
+    }
+
+    /* Semana completa: começa todos trabalhando */
+    const esc = {}; // funcId → { ds: 'trab'|'folga' }
+    E5.funcs.forEach(f => {
+      esc[f.id] = {};
+      semana.forEach(d => {
+        const ds = e5ymd(d);
+        if(d.getDay()===0 && cfg2.domFecha) { esc[f.id][ds]='folga'; return; }
+        esc[f.id][ds]='trab';
+      });
+    });
+
+    /* Domingo que abre: distribui quem folga (nunca 2 domingos seguidos) */
+    if(!cfg2.domFecha && domD) {
+      const ds = e5ymd(domD);
+      /* calcula quem trabalhou o domingo anterior */
+      const domAntDs = e5ymd(new Date(domD.getTime() - 7*864e5));
+      /* alterna quem folga no domingo */
+      E5.funcs.forEach((f,i) => {
+        const trabalhouAntes = E5.escala[f.id]?.[domAntDs]?.tipo && E5.escala[f.id][domAntDs].tipo!=='folga';
+        if(trabalhouAntes) {
+          esc[f.id][ds]='folga'; // trabalhou domingo passado → folga agora
+        } else {
+          /* pode trabalhar, mas garante cobertura T1+T2 */
+          esc[f.id][ds]='trab';
+        }
+      });
+      /* se ficou sem T1 ou T2 no domingo, corrige */
+      const t1D = E5.funcs.filter(f=>turno[f.id]==='t1'&&esc[f.id][ds]==='trab').length;
+      const t2D = E5.funcs.filter(f=>turno[f.id]==='t2'&&esc[f.id][ds]==='trab').length;
+      if(t1D<1) {
+        const f = E5.funcs.find(f=>turno[f.id]==='t1'&&esc[f.id][ds]==='folga');
+        if(f) esc[f.id][ds]='trab';
+      }
+      if(t2D<1) {
+        const f = E5.funcs.find(f=>turno[f.id]==='t2'&&esc[f.id][ds]==='folga');
+        if(f) esc[f.id][ds]='trab';
       }
     }
+
+    /* Distribui 1 folga extra em Seg–Sex (nunca Sáb) por funcionário */
+    const fT = { t1:Array(7).fill(0), t2:Array(7).fill(0) };
+    const diasSemUteis = semana.filter(d=>d.getDay()>=1&&d.getDay()<=5); // Seg–Sex
+
+    E5.funcs.forEach(f => {
+      const mt = turno[f.id];
+      let escolha = null;
+
+      /* tenta Seg, Ter, Qua, Qui, Sex */
+      for(const d of diasSemUteis) {
+        const ds = e5ymd(d);
+        const dw = d.getDay();
+        if(esc[f.id][ds]==='folga') continue;
+        if(fT[mt][dw]>=1) continue;
+        const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
+        const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
+        if(t1r<1||t2r<1) continue;
+        escolha=d; break;
+      }
+      /* fallback: qualquer dia com ≥2 outros */
+      if(!escolha) {
+        for(const d of diasSemUteis) {
+          const ds = e5ymd(d);
+          if(esc[f.id][ds]==='folga') continue;
+          const resto = E5.funcs.filter(ff=>ff.id!==f.id&&esc[ff.id][e5ymd(d)]!=='folga').length;
+          if(resto>=2){ escolha=d; break; }
+        }
+      }
+      if(!escolha) escolha = diasSemUteis[2]||diasSemUteis[0]; // Qua ou primeiro disponível
+
+      if(escolha) {
+        esc[f.id][e5ymd(escolha)]='folga';
+        fT[mt][escolha.getDay()]++;
+      }
+    });
+
+    /* Converte esc → E5.escala com horários */
+    E5.funcs.forEach(f => {
+      semana.forEach(d => {
+        const ds = e5ymd(d);
+        const dw = d.getDay();
+        if(esc[f.id][ds]==='folga') {
+          E5.escala[f.id][ds]={ tipo:'folga' };
+        } else if(dw===0) {
+          E5.escala[f.id][ds]={ tipo:turno[f.id], ini:cfg2.domIni, fim:cfg2.domFim };
+        } else if(turno[f.id]==='t2') {
+          E5.escala[f.id][ds]={ tipo:'t2', ini:cfg2.t2ini, fim:cfg2.t2fim };
+        } else {
+          E5.escala[f.id][ds]={ tipo:'t1', ini:cfg2.t1ini, fim:cfg2.t1fim };
+        }
+      });
+    });
   });
 
-  // 6. Garante T2 em todo dia com gente
-  for(let d=0;d<7;d++){
-    const trab = E5.funcs.filter(f=>E5.escala[f.id][d].tipo!=='folga');
-    if(!trab.length) continue;
-    if(!trab.some(f=>E5.escala[f.id][d].tipo==='t2')){
-      const f = trab[0];
-      E5.escala[f.id][d] = {tipo:'t2', ini:cfg.t2ini, fim:cfg.t2fim};
-    }
-  }
-
-  e5RenderGrade();
-  if(!silencioso) toast('Sugestão gerada! Ajuste conforme necessário.');
+  e5Grade();
+  toast('Sugestão mensal gerada!','ok');
 }
 
+/* ---- SALVAR ---- */
 async function e5Salvar() {
-  if(!E5.funcs.every(f=>e5validaFunc(f.id).ok)){toast('Corrija os erros antes de salvar','err');return;}
-  const dias = e5getSemana();
-  const semanaKey = e5ymd(dias[0]);
-  const data = {semana:semanaKey, geradoEm:new Date().toISOString(), escala:{}};
-  E5.funcs.forEach(f=>{
-    data.escala[f.id]={nome:f.nome, dias:{}};
-    for(let d=0;d<7;d++){
-      const slot=E5.escala[f.id]?.[d];
-      const h = e5slotHorario(slot);
-      data.escala[f.id].dias[d] = (!slot||slot.tipo==='folga') ? {on:false} : {on:true,ini:h.ini,fim:h.fim,interv:60};
-    }
+  const cfg = e5Cfg();
+  const mk  = e5mk(E5.mes);
+  const data = { mes:mk, geradoEm:new Date().toISOString(), escala:{} };
+  E5.funcs.forEach(f => {
+    data.escala[f.id] = { nome:f.nome, dias:{} };
+    e5DiasMes(E5.mes).forEach(d => {
+      const ds = e5ymd(d);
+      const s  = E5.escala[f.id]?.[ds];
+      data.escala[f.id].dias[ds] = (!s||s.tipo==='folga') ? {on:false} : {on:true,ini:s.ini,fim:s.fim,interv:60};
+    });
   });
   try {
-    await api('PUT', `/api/data/escala5x2:${E5.lojaId}:${semanaKey}`, data);
-    toast('Escala 5×2 salva com sucesso!', 'ok');
-    const btn=document.getElementById('e5-btn-salvar'); if(btn) btn.disabled=true;
-  } catch(err) { toast('Erro ao salvar: ' + err.message, 'err'); }
+    await api('PUT',`/api/data/escala5x2:${E5.lojaId}:${mk}`,data);
+    toast('Escala salva!','ok');
+    const b=document.getElementById('e5-salvar'); if(b) b.disabled=true;
+  } catch(e) { toast('Erro ao salvar: '+e.message,'err'); }
 }
+
 
 /* ============================================================
    BOOT
