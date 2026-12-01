@@ -1251,6 +1251,7 @@ async function renderEscala5x2() {
       <div class="e5sc"><div class="v" id="e5s-n">0</div><div class="l">Colaboradores</div></div>
       <div class="e5sc"><div class="v" id="e5s-ok" style="color:#16a34a">0</div><div class="l">Semanas OK</div></div>
       <div class="e5sc"><div class="v" id="e5s-al" style="color:#dc2626">0</div><div class="l">Alertas</div></div>
+      <div class="e5sc"><div class="v" id="e5s-he" style="color:#c2410c">0</div><div class="l">Hora extra</div></div>
     </div>
     <div class="e5-cal-wrap"><table class="e5-cal" id="e5-grade"></table></div>
     <div id="e5-vld"></div>
@@ -1275,7 +1276,11 @@ async function e5NavMes(dir) {
 
 /* lê a escala já salva (mesma da aba Escala) para o mês exibido */
 async function e5CarregarMes() {
-  const mk = e5mk(E5.mes);
+  const sem = e5Semanas(E5.mes);
+  const mks = new Set([e5mk(E5.mes), e5mk(sem[0][0]), e5mk(sem[sem.length-1][6])]);
+  for(const mk of mks) await e5CarregarMk(mk);
+}
+async function e5CarregarMk(mk) {
   if(E5.carregados.has(mk)) return;
   try {
     cacheClear(`escala:${E5.lojaId}:${mk}`);
@@ -1338,7 +1343,8 @@ function e5Grade() {
           <div class="e5av" style="background:${cor}">${ab}</div>
           <div>
             <div class="e5fn">${f.nome}</div>
-            <div class="e5fi">${semOk.erros===0?'✅ Mês OK':'❌ '+semOk.erros+' semana(s)'}</div>
+            <div class="e5fi">${semOk.erros===0?'✅ Mês OK':'❌ '+semOk.erros+' problema(s)'}</div>
+            ${semOk.extras.length?`<div class="e5fi" style="color:#c2410c;font-weight:700">⏰ Hora extra (${semOk.extras.length} sem.)</div>`:''}
           </div>
         </div>
       </td>${cells}</tr>`;
@@ -1394,44 +1400,45 @@ function e5Semanas(mes) {
 
 /*
   Valida semana SEG→DOM para um funcionário.
-  Regra: 5 trabalha, 2 folga. Nunca folga sábado (sem[5]).
-  Se domFecha: dom (sem[6]) é folga automática, conta como 1 das 2 folgas → 1 folga em Seg-Sex.
-  Se domAbre:  dom pode ser folga ou trabalho → sempre 2 folgas no total (1 pode ser dom).
-  Semana incompleta (< 6 dias do mês): não valida.
+  Conta os 7 dias da semana, inclusive os do mês vizinho que já estiverem salvos.
+  - mais de 5 dias trabalhados  -> HORA EXTRA (aviso, não impede salvar)
+  - semana completa no mês: sábado de folga ou menos de 5 dias -> erro (impede salvar)
+  Domingo com loja fechada não conta.
 */
 function e5ValidSemana(funcId, semana) {
   const cfg = e5Cfg();
   const y = E5.mes.getFullYear(), m = E5.mes.getMonth();
-  // sem[0]=Seg … sem[5]=Sáb, sem[6]=Dom
+  const noMes = d => d.getFullYear()===y && d.getMonth()===m;
+  const completa = semana.every(noMes);
 
-  const diasMes = semana.filter(d => d.getFullYear()===y && d.getMonth()===m);
-  if(diasMes.length < 7) return { ok:true, msg:'' }; // semana incompleta, ignora
-
-  /* sábado (sem[5]) nunca pode ser folga */
-  const sab = semana[5];
-  if(sab.getFullYear()===y && sab.getMonth()===m) {
-    const ss = E5.escala[funcId]?.[e5ymd(sab)];
-    if(!ss || ss.tipo==='folga') return { ok:false, msg:'Sáb sem turno' };
-  }
-
-  /* conta trabalhados nos 7 dias da semana */
   let trab = 0;
   semana.forEach(d => {
-    /* se é domingo e fecha: folga automática, não conta como trabalhado */
     if(d.getDay()===0 && cfg.domFecha) return;
     const s = E5.escala[funcId]?.[e5ymd(d)];
     if(s && s.tipo !== 'folga') trab++;
   });
 
-  if(trab !== 5) return { ok:false, msg:`${trab}/5 dias` };
-  return { ok:true, msg:'' };
+  const r = { ok:true, extra:false, trab, msg:'' };
+  if(trab > 5) { r.extra = true; r.msg = `${trab} dias trabalhados`; }
+  if(completa) {
+    const ss = E5.escala[funcId]?.[e5ymd(semana[5])];
+    if(!ss || ss.tipo==='folga') { r.ok = false; r.msg = 'Sábado sem turno'; }
+    else if(trab < 5) { r.ok = false; r.msg = `só ${trab} de 5 dias`; }
+  }
+  return r;
 }
 
 function e5ValidMes(funcId) {
   const cfg = e5Cfg();
-  const semanas = e5Semanas(E5.mes);
+  const fmt = d => `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
   let erros = 0;
-  semanas.forEach(s => { if(!e5ValidSemana(funcId,s).ok) erros++; });
+  const extras = [], problemas = [];
+  e5Semanas(E5.mes).forEach(sem => {
+    const v = e5ValidSemana(funcId, sem);
+    const per = `${fmt(sem[0])} a ${fmt(sem[6])}`;
+    if(!v.ok) { erros++; problemas.push(`semana ${per}: ${v.msg}`); }
+    if(v.extra) extras.push(`semana ${per}: ${v.trab} dias trabalhados`);
+  });
 
   /* nunca 2 domingos seguidos trabalhados (só se abre domingo) */
   if(!cfg.domFecha) {
@@ -1439,35 +1446,34 @@ function e5ValidMes(funcId) {
     for(let i=1; i<doms.length; i++) {
       const s1 = E5.escala[funcId]?.[e5ymd(doms[i-1])];
       const s2 = E5.escala[funcId]?.[e5ymd(doms[i])];
-      if(s1 && s1.tipo!=='folga' && s2 && s2.tipo!=='folga') erros++;
+      if(s1 && s1.tipo!=='folga' && s2 && s2.tipo!=='folga') { erros++; problemas.push(`domingos ${fmt(doms[i-1])} e ${fmt(doms[i])} seguidos`); }
     }
   }
-  return { erros };
+  return { erros, extras, problemas };
 }
 
 function e5Stats() {
   if(!E5.funcs.length) return;
-  const resultados = E5.funcs.map(f => e5ValidMes(f.id));
-  const oks = resultados.filter(r=>r.erros===0).length;
-  const totalErros = resultados.reduce((a,r)=>a+r.erros,0);
+  const res = E5.funcs.map(f => ({ f, r:e5ValidMes(f.id) }));
+  const oks = res.filter(x=>x.r.erros===0).length;
+  const totalErros = res.reduce((a,x)=>a+x.r.erros,0);
+  const totalExtra = res.reduce((a,x)=>a+x.r.extras.length,0);
   document.getElementById('e5s-n').textContent  = E5.funcs.length;
   document.getElementById('e5s-ok').textContent = oks;
   document.getElementById('e5s-al').textContent = totalErros;
+  const he = document.getElementById('e5s-he'); if(he) he.textContent = totalExtra;
 
   const vd = document.getElementById('e5-vld');
   if(!vd) return;
-  if(totalErros===0) {
-    vd.innerHTML = `<div class="e5vl ok">✅ Escala do mês válida — pode salvar!</div>`;
-    const b = document.getElementById('e5-salvar'); if(b) b.disabled=false;
-  } else {
-    const lista = E5.funcs.map(f => {
-      const r = e5ValidMes(f.id);
-      if(r.erros===0) return '';
-      return `<div style="margin-top:5px"><b>${f.nome}</b>: ${r.erros} semana(s) com problema</div>`;
-    }).filter(Boolean).join('');
-    vd.innerHTML = `<div class="e5vl err"><b>⚠️ Corrija antes de salvar</b>${lista}</div>`;
-    const b = document.getElementById('e5-salvar'); if(b) b.disabled=true;
-  }
+  let html = '';
+  if(totalErros===0) html += `<div class="e5vl ok">✅ Escala do mês válida — pode salvar!</div>`;
+  else html += `<div class="e5vl err"><b>⚠️ Corrija antes de salvar</b>${res.filter(x=>x.r.erros).map(x =>
+      `<div style="margin-top:5px"><b>${esc(x.f.nome)}</b>: ${x.r.problemas.join('; ')}</div>`).join('')}</div>`;
+  if(totalExtra) html += `<div class="e5vl" style="margin-top:8px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412">
+      <b>⏰ Hora extra</b> — trabalha mais de 5 dias na semana (Seg a Dom)${res.filter(x=>x.r.extras.length).map(x =>
+      `<div style="margin-top:5px"><b>${esc(x.f.nome)}</b>: ${x.r.extras.join('; ')}</div>`).join('')}</div>`;
+  vd.innerHTML = html;
+  const b = document.getElementById('e5-salvar'); if(b) b.disabled = totalErros>0;
 }
 
 /* ---- EDIÇÃO: CLIQUE NA CÉLULA ABRE JANELA (turno, horário e intervalo) ---- */
