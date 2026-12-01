@@ -1383,7 +1383,7 @@ function e5ValidSemana(funcId, semana) {
   // sem[0]=Seg … sem[5]=Sáb, sem[6]=Dom
 
   const diasMes = semana.filter(d => d.getFullYear()===y && d.getMonth()===m);
-  if(diasMes.length < 6) return { ok:true, msg:'' }; // semana incompleta, ignora
+  if(diasMes.length < 7) return { ok:true, msg:'' }; // semana incompleta, ignora
 
   /* sábado (sem[5]) nunca pode ser folga */
   const sab = semana[5];
@@ -1514,8 +1514,8 @@ function e5Sugestao() {
       E5.funcs.forEach(f => { E5.escala[f.id][e5ymd(d)] = slot(f, d); });
     });
 
-    /* semana incompleta (< 6 dias do mês): não distribui folgas, apenas trabalha */
-    if(diasMes.length < 6) return;
+    /* semana incompleta (< 7 dias do mês): não distribui folgas, apenas trabalha */
+    if(diasMes.length < 7) return;
 
     /* --- DOMINGO --- */
     const domDs = e5ymd(dom);
@@ -1540,8 +1540,7 @@ function e5Sugestao() {
        Dom abre e folgou dom: 6 dias contam (Seg–Sáb), 1 folga em Seg–Sex.
        Dom abre e trabalhou dom: 7 dias contam, 2 folgas em Seg–Sex.
     */
-    const segSex = semana.slice(0,5).filter(d => d.getFullYear()===y && d.getMonth()===m);
-    if(segSex.length < 5) return; // não tem os 5 dias Seg-Sex completos no mês
+    const segSex = semana.slice(0,5); // dias Seg-Sex (todos dentro do mês pois diasMes.length===7)
 
     E5.funcs.forEach(f => {
       const trabalhouDom = !cfg.domFecha && dom.getMonth()===m
