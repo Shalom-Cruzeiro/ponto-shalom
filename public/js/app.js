@@ -1368,66 +1368,36 @@ function e5Semanas(mes) {
   return semanas;
 }
 
-/*
-  Valida uma semana completa (7 dias) para um funcionário.
-  Regras:
-  - Sábado nunca folga
-  - Se domFecha: 6 dias úteis (Seg–Sáb), deve trabalhar 5, folgar 1 (não Sáb)
-  - Se domAbre:  7 dias, deve trabalhar 5, folgar 2 (1 pode ser dom, 1 em Seg–Sex, não Sáb)
-  Dias fora do mês: se não têm slot salvo, não contam na validação desta semana
-  (a semana é validada só se tem pelo menos 1 dia do mês atual).
-*/
 function e5ValidSemana(funcId, semana) {
   const cfg = e5Cfg();
   const y = E5.mes.getFullYear(), m = E5.mes.getMonth();
 
-  /* filtra só dias do mês atual */
+  /* só dias do mês nesta semana */
   const diasMes = semana.filter(d => d.getFullYear()===y && d.getMonth()===m);
   if(!diasMes.length) return { ok:true, msg:'' };
 
-  /* sábado do mês não pode ser folga */
+  /* semana incompleta no mês (início ou fim do mês): não valida */
+  if(diasMes.length < 6) return { ok:true, msg:'' };
+
+  /* sábado não pode ser folga */
   const sab = diasMes.find(d => d.getDay()===6);
   if(sab) {
     const ss = E5.escala[funcId]?.[e5ymd(sab)];
     if(!ss || ss.tipo==='folga') return { ok:false, msg:'Sáb sem turno' };
   }
 
-  /* conta trabalhados e folgas nos 7 dias (usando slot ou 'folga' como default) */
-  let trab=0, folgas=0;
-  semana.forEach(d => {
-    const ds = e5ymd(d);
-    const s  = E5.escala[funcId]?.[ds];
-    /* dia fora do mês sem slot → ignora */
-    const noMes = d.getFullYear()===y && d.getMonth()===m;
-    if(!noMes && !s) return;
-    if(!s || s.tipo==='folga') folgas++;
-    else trab++;
-  });
+  /* conta dias trabalhados entre os dias do mês desta semana
+     se domFecha: ignora domingo na contagem */
+  const diasContar = cfg.domFecha
+    ? diasMes.filter(d => d.getDay()!==0)
+    : diasMes;
 
-  /* total de dias que contam (dias do mês + dias de outro mês que tenham slot) */
-  const total = semana.filter(d => {
-    const noMes = d.getFullYear()===y && d.getMonth()===m;
-    return noMes || !!E5.escala[funcId]?.[e5ymd(d)];
+  const trab = diasContar.filter(d => {
+    const s = E5.escala[funcId]?.[e5ymd(d)];
+    return s && s.tipo !== 'folga';
   }).length;
 
-  /* semana com menos de 6 dias relevantes (primeira/última do mês): não valida contagem */
-  if(diasMes.length < 6) return { ok:true, msg:'' };
-
-  /* domingo fecha: só 6 dias contam (Seg–Sáb) */
-  if(cfg.domFecha) {
-    const trabSemDom = semana.filter(d => {
-      if(d.getDay()===0) return false;
-      const noMes = d.getFullYear()===y && d.getMonth()===m;
-      const s = E5.escala[funcId]?.[e5ymd(d)];
-      if(!noMes && !s) return false;
-      return s && s.tipo!=='folga';
-    }).length;
-    if(trabSemDom !== 5) return { ok:false, msg:`${trabSemDom}/5 dias` };
-  } else {
-    /* domingo abre: 7 dias, trabalha 5 */
-    if(trab !== 5) return { ok:false, msg:`${trab}/5 dias` };
-  }
-
+  if(trab !== 5) return { ok:false, msg:`${trab}/5 dias` };
   return { ok:true, msg:'' };
 }
 
@@ -1577,43 +1547,51 @@ function e5Sugestao() {
     }
 
     /* --- distribui folgas em Seg–Sex ---
-       Cada funcionário precisa de:
-       - Se domFecha: 1 folga em Seg–Sex
-       - Se domAbre e folgou domingo: 1 folga em Seg–Sex
-       - Se domAbre e trabalhou domingo: 1 folga em Seg–Sex (já tem 1 do dom, precisa de mais 1)
-       Ou seja: sempre 1 folga extra em Seg–Sex, independente do domingo.
-       Mas semanas incompletas (menos de 5 dias Seg–Sex no mês): não distribui folga
+       Regra: semana deve ter 5 dias trabalhados (excluindo dom se fecha).
+       Se domAbre e funcionário TRABALHOU domingo → precisa de 2 folgas em Seg–Sex.
+       Senão (domFecha ou folgou domingo) → precisa de 1 folga em Seg–Sex.
+       Semanas incompletas (< 5 dias Seg–Sex do mês): não valida, não distribui.
     */
-    if(segSex.length < 5) return; // semana incompleta no mês, não distribui folga
+    if(segSex.length < 5) return; // semana incompleta, não distribui
 
-    /* contador de folgas por turno por dia (para não deixar dia sem cobertura) */
+    /* contador de folgas por turno por dia */
     const fT = { t1:Array(7).fill(0), t2:Array(7).fill(0) };
 
-    E5.funcs.forEach(f => {
+    /* helper: dá N folgas a um funcionário em Seg–Sex */
+    const darFolgas = (f, n) => {
       const mt = turno[f.id];
-      let escolha = null;
-      /* prefere Seg, Ter */
+      let dadas = 0;
+      /* primeira passagem: prefere dias com menos impacto */
       for(const d of segSex) {
+        if(dadas >= n) break;
+        const ds = e5ymd(d);
+        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') continue; // já é folga
         const dw = d.getDay();
-        if(fT[mt][dw]>=1) continue; // já tem 1 folga deste turno neste dia
-        /* verifica se sobra ≥1 T1 e ≥1 T2 */
+        if(fT[mt][dw]>=1) continue;
         const t1r = E5.funcs.filter(ff=>turno[ff.id]==='t1'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
         const t2r = E5.funcs.filter(ff=>turno[ff.id]==='t2'&&ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
         if(t1r<1||t2r<1) continue;
-        escolha=d; break;
+        E5.escala[f.id][ds] = { tipo:'folga' };
+        fT[mt][dw]++;
+        dadas++;
       }
-      /* fallback: dia com mais gente */
-      if(!escolha) {
-        let maxResto=-1;
-        for(const d of segSex) {
-          const resto = E5.funcs.filter(ff=>ff.id!==f.id&&E5.escala[ff.id]?.[e5ymd(d)]?.tipo!=='folga').length;
-          if(resto>maxResto){ maxResto=resto; escolha=d; }
-        }
+      /* fallback sem restrição de turno */
+      for(const d of segSex) {
+        if(dadas >= n) break;
+        const ds = e5ymd(d);
+        if(E5.escala[f.id]?.[ds]?.tipo === 'folga') continue;
+        E5.escala[f.id][ds] = { tipo:'folga' };
+        fT[mt][d.getDay()]++;
+        dadas++;
       }
-      if(escolha) {
-        E5.escala[f.id][e5ymd(escolha)] = { tipo:'folga' };
-        fT[mt][escolha.getDay()]++;
-      }
+    };
+
+    E5.funcs.forEach(f => {
+      const domDs = e5ymd(domD);
+      const trabalhouDom = !cfg.domFecha && domD.getMonth()===m
+        && E5.escala[f.id]?.[domDs]?.tipo !== 'folga';
+      /* trabalhou domingo → 2 folgas em Seg–Sex; senão → 1 folga */
+      darFolgas(f, trabalhouDom ? 2 : 1);
     });
   });
 
